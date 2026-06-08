@@ -10,15 +10,21 @@ import { downloadServerExcel } from '../utils/excel';
 import { formatBusinessUnit, formatTransactionTypeLabel } from '../utils/inventory-display';
 
 const PAGE_SIZE = 25;
+const VALID_LEDGER_TYPES = new Set(['ALL', 'IN', 'OUT', 'RETURN', 'EXCHANGE']);
+
+function resolveLedgerType(raw: string | null) {
+  return raw && VALID_LEDGER_TYPES.has(raw) ? raw : 'ALL';
+}
 
 const Ledger = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState<string>(() => searchParams.get('material') ?? '');
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState<string>(() => searchParams.get('material') ?? '');
-  const [typeFilter, setTypeFilter] = useState<string>('ALL');
+  const [typeFilter, setTypeFilter] = useState<string>(() => resolveLedgerType(searchParams.get('type')));
   const [businessUnitFilter, setBusinessUnitFilter] = useState<string>(() => searchParams.get('unit') ?? 'ALL');
-  const [dayFilter, setDayFilter] = useState<string>(() => searchParams.get('day') ?? '');
+  const [fromFilter, setFromFilter] = useState<string>(() => searchParams.get('from') ?? searchParams.get('day') ?? '');
+  const [toFilter, setToFilter] = useState<string>(() => searchParams.get('to') ?? searchParams.get('day') ?? '');
   const [page, setPage] = useState<number>(0);
 
   useEffect(() => {
@@ -35,7 +41,8 @@ const Ledger = () => {
     page,
     size: PAGE_SIZE,
     q: debouncedSearchTerm.trim() || undefined,
-    from: dayFilter || undefined,
+    from: fromFilter || undefined,
+    to: toFilter || undefined,
     unit: businessUnitFilter !== 'ALL' ? businessUnitFilter : undefined,
   });
 
@@ -50,10 +57,18 @@ const Ledger = () => {
   useEffect(() => {
     setSearchTerm(searchParams.get('material') ?? '');
     setBusinessUnitFilter(searchParams.get('unit') ?? 'ALL');
-    setDayFilter(searchParams.get('day') ?? '');
+    setTypeFilter(resolveLedgerType(searchParams.get('type')));
+    setFromFilter(searchParams.get('from') ?? searchParams.get('day') ?? '');
+    setToFilter(searchParams.get('to') ?? searchParams.get('day') ?? '');
   }, [searchParams]);
 
-  const syncSearchParams = (nextSearchTerm: string, nextDay: string, nextBusinessUnit: string) => {
+  const syncSearchParams = (
+    nextSearchTerm: string,
+    nextFrom: string,
+    nextTo: string,
+    nextBusinessUnit: string,
+    nextType: string,
+  ) => {
     const nextParams = new URLSearchParams(searchParams);
 
     if (nextSearchTerm.trim()) {
@@ -62,10 +77,17 @@ const Ledger = () => {
       nextParams.delete('material');
     }
 
-    if (nextDay) {
-      nextParams.set('day', nextDay);
+    nextParams.delete('day');
+    if (nextFrom) {
+      nextParams.set('from', nextFrom);
     } else {
-      nextParams.delete('day');
+      nextParams.delete('from');
+    }
+
+    if (nextTo) {
+      nextParams.set('to', nextTo);
+    } else {
+      nextParams.delete('to');
     }
 
     if (nextBusinessUnit !== 'ALL') {
@@ -74,31 +96,50 @@ const Ledger = () => {
       nextParams.delete('unit');
     }
 
+    if (nextType !== 'ALL') {
+      nextParams.set('type', nextType);
+    } else {
+      nextParams.delete('type');
+    }
+
     setSearchParams(nextParams, { replace: true });
   };
 
   const updateSearchTerm = (nextSearchTerm: string) => {
     setSearchTerm(nextSearchTerm);
-    syncSearchParams(nextSearchTerm, dayFilter, businessUnitFilter);
+    syncSearchParams(nextSearchTerm, fromFilter, toFilter, businessUnitFilter, typeFilter);
   };
 
-  const updateDayFilter = (nextDay: string) => {
-    setDayFilter(nextDay);
+  const updateFromFilter = (nextFrom: string) => {
+    setFromFilter(nextFrom);
     setPage(0);
-    syncSearchParams(searchTerm, nextDay, businessUnitFilter);
+    syncSearchParams(searchTerm, nextFrom, toFilter, businessUnitFilter, typeFilter);
+  };
+
+  const updateToFilter = (nextTo: string) => {
+    setToFilter(nextTo);
+    setPage(0);
+    syncSearchParams(searchTerm, fromFilter, nextTo, businessUnitFilter, typeFilter);
   };
 
   const updateBusinessUnitFilter = (nextBusinessUnit: string) => {
     setBusinessUnitFilter(nextBusinessUnit);
     setPage(0);
-    syncSearchParams(searchTerm, dayFilter, nextBusinessUnit);
+    syncSearchParams(searchTerm, fromFilter, toFilter, nextBusinessUnit, typeFilter);
+  };
+
+  const updateTypeFilter = (nextType: string) => {
+    setTypeFilter(nextType);
+    setPage(0);
+    syncSearchParams(searchTerm, fromFilter, toFilter, businessUnitFilter, nextType);
   };
 
   const handleResetFilters = () => {
     setSearchTerm('');
     setTypeFilter('ALL');
     setBusinessUnitFilter('ALL');
-    setDayFilter('');
+    setFromFilter('');
+    setToFilter('');
     setPage(0);
     setSearchParams(new URLSearchParams(), { replace: true });
   };
@@ -115,21 +156,35 @@ const Ledger = () => {
   const handleExport = async () => {
     await downloadServerExcel('ledger', {
       q: debouncedSearchTerm.trim() || undefined,
-      from: dayFilter || undefined,
+      from: fromFilter || undefined,
+      to: toFilter || undefined,
       unit: businessUnitFilter !== 'ALL' ? businessUnitFilter : undefined,
     });
   };
 
   const hasActiveFilters =
-    Boolean(searchTerm.trim()) || Boolean(dayFilter) || businessUnitFilter !== 'ALL' || typeFilter !== 'ALL';
-  const activeDayLabel = dayFilter ? formatAppDate(`${dayFilter}T00:00:00`) : '모든 날짜';
+    Boolean(searchTerm.trim()) ||
+    Boolean(fromFilter) ||
+    Boolean(toFilter) ||
+    businessUnitFilter !== 'ALL' ||
+    typeFilter !== 'ALL';
+  const activeDayLabel =
+    fromFilter && toFilter
+      ? fromFilter === toFilter
+        ? formatAppDate(`${fromFilter}T00:00:00`)
+        : `${formatAppDate(`${fromFilter}T00:00:00`)} ~ ${formatAppDate(`${toFilter}T00:00:00`)}`
+      : fromFilter
+        ? `${formatAppDate(`${fromFilter}T00:00:00`)} 이후`
+        : toFilter
+          ? `${formatAppDate(`${toFilter}T00:00:00`)} 이전`
+          : '모든 날짜';
   const activeBusinessUnitLabel = businessUnitFilter === 'ALL' ? '모든 사업장' : formatBusinessUnit(businessUnitFilter);
   const activeTypeLabel =
     typeFilter === 'ALL' ? '모든 거래 유형' : formatTransactionTypeLabel(typeFilter as TransactionType);
   const emptyTitle = searchTerm.trim()
     ? `"${searchTerm.trim()}"에 맞는 거래가 없습니다.`
-    : dayFilter
-      ? '선택한 날짜에 해당하는 거래가 없습니다.'
+    : fromFilter || toFilter
+      ? '선택한 기간에 해당하는 거래가 없습니다.'
       : businessUnitFilter !== 'ALL'
         ? `${formatBusinessUnit(businessUnitFilter)}에서 찾을 거래가 없습니다.`
         : typeFilter !== 'ALL'
@@ -171,7 +226,7 @@ const Ledger = () => {
 
       <section className="admin-table-panel">
         <div className="border-b border-slate-100 px-5 py-5 md:px-6">
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px_220px_auto]">
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_180px_180px_180px_auto]">
             <AdminSearchField
               value={searchTerm}
               onChange={updateSearchTerm}
@@ -194,8 +249,19 @@ const Ledger = () => {
             <label className="chat-focus-ring flex min-h-11 items-center rounded-[10px] border border-slate-300 bg-white px-4 transition focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20">
               <input
                 type="date"
-                value={dayFilter}
-                onChange={(event) => updateDayFilter(event.target.value)}
+                value={fromFilter}
+                onChange={(event) => updateFromFilter(event.target.value)}
+                aria-label="조회 시작일"
+                className="w-full bg-transparent text-sm font-medium text-slate-700 outline-none"
+              />
+            </label>
+
+            <label className="chat-focus-ring flex min-h-11 items-center rounded-[10px] border border-slate-300 bg-white px-4 transition focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20">
+              <input
+                type="date"
+                value={toFilter}
+                onChange={(event) => updateToFilter(event.target.value)}
+                aria-label="조회 종료일"
                 className="w-full bg-transparent text-sm font-medium text-slate-700 outline-none"
               />
             </label>
@@ -218,10 +284,7 @@ const Ledger = () => {
               <button
                 key={option.value}
                 type="button"
-                onClick={() => {
-                  setTypeFilter(option.value);
-                  setPage(0);
-                }}
+                onClick={() => updateTypeFilter(option.value)}
                 className={`chat-focus-ring admin-pill ${typeFilter === option.value ? 'admin-pill-active' : ''}`}
               >
                 {option.label}

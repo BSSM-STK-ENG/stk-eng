@@ -40,9 +40,8 @@ const Register = () => {
     <div className="min-h-screen flex items-center justify-center bg-[#f3f4f6] p-4">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm sm:p-10">
         <div className="mb-8">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">STK-ENG</p>
+          <p className="text-[11px] font-semibold text-slate-400">STK-ENG</p>
           <h1 className="mt-2 text-3xl font-semibold text-slate-900">회원가입</h1>
-          <p className="mt-2 text-sm text-slate-500">이메일 인증 후 기본 권한으로 바로 로그인할 수 있습니다.</p>
         </div>
 
         {success ? (

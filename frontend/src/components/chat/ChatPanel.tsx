@@ -1,4 +1,5 @@
 import {
+  ArrowRight,
   Bot,
   ChevronRight,
   Database,
@@ -10,7 +11,6 @@ import {
   Send,
   Settings,
   ShieldCheck,
-  Sparkles,
   Square,
   Trash2,
   X,
@@ -50,13 +50,6 @@ interface SettingsState {
   provider: ProviderType;
   model: string;
 }
-
-const QUICK_PROMPTS = [
-  '어제 들어온 물자가 얼마나 있지?',
-  '현재 재고가 안전재고보다 낮은 자재를 알려줘.',
-  '사업장별 입고 합계를 정리해줘.',
-  '이번 달 월마감 상태를 요약해줘.',
-];
 
 const PROVIDER_ICONS: Record<string, string> = {
   gemma: 'G',
@@ -104,6 +97,12 @@ const QUICK_ACTIONS = [
     color: 'bg-rose-50 text-rose-600 border-rose-100',
   },
 ] as const;
+
+type TraceTarget = {
+  label: string;
+  path: string;
+  detail: string;
+};
 
 const SLASH_COMMANDS = [
   { command: '/search', description: '빠른 검색 — 자재/거래/마감 검색', prefix: '/search ' },
@@ -165,6 +164,79 @@ function toolLabel(tool: ToolTrace) {
   return tool.title;
 }
 
+function transactionTypeLabel(type: string | null) {
+  if (type === 'IN') {
+    return '입고';
+  }
+  if (type === 'OUT') {
+    return '출고';
+  }
+  if (type === 'RETURN') {
+    return '반입';
+  }
+  if (type === 'EXCHANGE') {
+    return '교환';
+  }
+  return '수불';
+}
+
+function buildTraceTarget(trace: ToolTrace, sourceView: string): TraceTarget | null {
+  const rawSource = sourceView.replace(/^GET\s+/i, '').trim();
+  try {
+    const sourceUrl = new URL(rawSource, window.location.origin);
+    const sourceParams = sourceUrl.searchParams;
+
+    if (sourceUrl.pathname === '/inventory/ledger') {
+      const targetParams = new URLSearchParams();
+      const type = sourceParams.get('type');
+      const from = sourceParams.get('from');
+      const to = sourceParams.get('to') ?? from;
+      const unit = sourceParams.get('unit');
+
+      if (type) targetParams.set('type', type);
+      if (from) targetParams.set('from', from);
+      if (to) targetParams.set('to', to);
+      if (unit) targetParams.set('unit', unit);
+
+      const dateLabel = from && to ? (from === to ? from : `${from}~${to}`) : '전체 기간';
+      const typeLabel = transactionTypeLabel(type);
+      return {
+        label: `${typeLabel} 원장 열기`,
+        path: `/stock/ledger?${targetParams.toString()}`,
+        detail: dateLabel,
+      };
+    }
+
+    if (sourceUrl.pathname === '/materials') {
+      const isLowStock = /안전재고|부족|low/i.test(`${trace.title} ${trace.summary}`);
+      return {
+        label: isLowStock ? '부족 재고 열기' : '현재 재고 열기',
+        path: isLowStock ? '/stock/current?scope=LOW' : '/stock/current',
+        detail: isLowStock ? '안전재고 이하' : '자재 목록',
+      };
+    }
+
+    if (sourceUrl.pathname === '/dashboard/summary') {
+      return {
+        label: '대시보드 열기',
+        path: '/dashboard',
+        detail: '요약 지표',
+      };
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+function buildTraceTargets(trace: ToolTrace) {
+  const targets = (trace.sourceViews ?? [])
+    .map((sourceView) => buildTraceTarget(trace, sourceView))
+    .filter((target): target is TraceTarget => Boolean(target));
+  return targets.filter((target, index, list) => list.findIndex((item) => item.path === target.path) === index);
+}
+
 function getProviderCredentialPresentation(_provider: ProviderType) {
   return {
     label: '내장 모델',
@@ -187,38 +259,89 @@ function ProviderBadge({ provider, label, active }: { provider: ProviderType; la
 }
 
 function TraceDisclosure({ trace }: { trace: ToolTrace }) {
+  const navigate = useNavigate();
+  const traceTargets = buildTraceTargets(trace);
+  const primaryTarget = traceTargets[0] ?? null;
+
   return (
     <details className="group rounded-2xl border border-slate-200 bg-slate-50/90">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-[12px] font-semibold text-slate-600">
-        <Database size={13} />
-        <span>조회 근거 보기</span>
-        <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-400">
-          {toolLabel(trace)}
-        </span>
+        <Database size={13} className="shrink-0" />
+        <span className="min-w-0 flex-1 truncate">근거: {trace.summary}</span>
         {trace.rowCount !== undefined && (
-          <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-400">
-            {trace.rowCount} rows
+          <span className="hidden rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-400 sm:inline-flex">
+            {trace.rowCount.toLocaleString()}건
           </span>
         )}
-        <span className="ml-auto text-[11px] text-slate-400 transition group-open:rotate-90">
+        {primaryTarget && (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              navigate(primaryTarget.path);
+            }}
+            className="chat-focus-ring ml-auto inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-slate-900 px-2.5 text-[11px] font-bold text-white transition hover:bg-slate-800"
+          >
+            {primaryTarget.label}
+            <ArrowRight size={13} />
+          </button>
+        )}
+        <span className="text-[11px] text-slate-400 transition group-open:rotate-90">
           <ChevronRight size={14} />
         </span>
       </summary>
       <div className="space-y-3 border-t border-slate-200/80 px-3 py-3 text-sm text-slate-600">
-        <p className="leading-6">{trace.summary}</p>
-        {trace.sourceViews && trace.sourceViews.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {trace.sourceViews.map((view) => (
-              <span key={view} className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-500">
-                {view}
-              </span>
+        {traceTargets.length > 0 && (
+          <div className="grid gap-2">
+            {traceTargets.map((target) => (
+              <button
+                key={target.path}
+                type="button"
+                onClick={() => navigate(target.path)}
+                className="chat-focus-ring flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-3 py-2 text-left transition hover:border-slate-300 hover:bg-slate-50"
+              >
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold text-slate-800">{target.label}</span>
+                  <span className="mt-0.5 block text-xs font-medium text-slate-500">{target.detail}</span>
+                </span>
+                <ArrowRight size={15} className="shrink-0 text-slate-500" />
+              </button>
             ))}
           </div>
         )}
+        {trace.sourceViews && trace.sourceViews.length > 0 && (
+          <details className="rounded-2xl border border-slate-200 bg-white">
+            <summary className="flex list-none items-center gap-2 px-3 py-2 text-xs font-bold text-slate-500">
+              기술 세부
+              <span className="ml-auto transition group-open:rotate-90">
+                <ChevronRight size={13} />
+              </span>
+            </summary>
+            <div className="space-y-2 border-t border-slate-100 px-3 py-2">
+              <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
+                {toolLabel(trace)}
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {trace.sourceViews.map((view) => (
+                  <span
+                    key={view}
+                    className="rounded-full bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-500"
+                  >
+                    {view}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </details>
+        )}
         {trace.sql && (
-          <pre className="chat-scrollbar max-h-44 overflow-auto rounded-2xl bg-slate-950 px-3 py-2 text-[11px] leading-5 text-slate-50">
-            {trace.sql}
-          </pre>
+          <details className="rounded-2xl border border-slate-200 bg-white">
+            <summary className="px-3 py-2 text-xs font-bold text-slate-500">SQL</summary>
+            <pre className="chat-scrollbar max-h-44 overflow-auto rounded-b-2xl bg-slate-950 px-3 py-2 text-[11px] leading-5 text-slate-50">
+              {trace.sql}
+            </pre>
+          </details>
         )}
       </div>
     </details>
@@ -560,9 +683,8 @@ function SettingsModal({
       >
         <header className="flex items-start justify-between border-b border-slate-200/80 bg-slate-50/80 px-5 py-4">
           <div>
-            <p className="text-[11px] font-black uppercase tracking-[0.2em] text-blue-500">AI settings</p>
+            <p className="text-[11px] font-black text-blue-500">AI 설정</p>
             <h3 className="mt-1 text-xl font-black text-slate-900">내장 Gemma 설정</h3>
-            <p className="mt-1 text-sm text-slate-500">모든 사용자는 API 키 없이 이 기본 모델을 바로 사용합니다.</p>
           </div>
           <button
             type="button"
@@ -575,7 +697,7 @@ function SettingsModal({
         </header>
 
         <div className="grid gap-0 lg:grid-cols-[250px_minmax(0,1fr)]">
-          <aside className="border-b border-slate-200 bg-[linear-gradient(180deg,#f8fbff_0%,#eef5ff_100%)] p-4 lg:border-b-0 lg:border-r">
+          <aside className="border-b border-slate-200 bg-slate-50 p-4 lg:border-b-0 lg:border-r">
             <div className="space-y-2">
               {providers.map((provider) => {
                 const active = provider.provider === settings.provider;
@@ -753,29 +875,10 @@ function SettingsModal({
   );
 }
 
-function EmptyPromptState({ onPromptClick }: { onPromptClick: (prompt: string) => void }) {
+function EmptyPromptState() {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-5 px-5 py-10 text-center">
-      <div className="flex h-16 w-16 items-center justify-center rounded-[24px] bg-blue-600 text-white shadow-[0_14px_40px_rgba(37,99,235,0.22)]">
-        <Sparkles size={24} />
-      </div>
-      <div className="space-y-2">
-        <h3 className="text-lg font-black text-slate-900">재고 내용을 바로 물어보세요</h3>
-        <p className="text-sm leading-6 text-slate-500">입고량, 재고 부족, 월마감 상태 같은 질문을 한 번에 답합니다.</p>
-      </div>
-
-      <div className="grid w-full gap-2">
-        {QUICK_PROMPTS.map((prompt) => (
-          <button
-            key={prompt}
-            type="button"
-            onClick={() => onPromptClick(prompt)}
-            className="chat-focus-ring rounded-[18px] border border-blue-100 bg-blue-50/80 px-4 py-3 text-left text-sm font-semibold text-slate-700 transition hover:border-blue-200 hover:bg-white"
-          >
-            {prompt}
-          </button>
-        ))}
-      </div>
+    <div className="flex h-full items-center justify-center px-4 text-center">
+      <p className="text-sm font-semibold text-slate-400">질문을 입력하세요</p>
     </div>
   );
 }
@@ -939,6 +1042,7 @@ function ChatPanelView({
   const menuRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [quickActionsOpen, setQuickActionsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [consentModal, setConsentModal] = useState<{
     open: boolean;
@@ -965,6 +1069,12 @@ function ChatPanelView({
   const activeCredentialMeta = getProviderCredentialPresentation(workspace.draft.provider);
   const hasActiveKey = true;
   const messageCount = workspace.messages.length;
+
+  useEffect(() => {
+    if (messageCount > 0) {
+      setQuickActionsOpen(false);
+    }
+  }, [messageCount]);
 
   const updateSettings = (next: SettingsState) => {
     workspace.clearNotices();
@@ -1118,7 +1228,7 @@ function ChatPanelView({
   };
 
   const renderExpandedPanel = (mode: 'desktop' | 'mobile') => (
-    <div className="flex h-full min-h-0 flex-col bg-[linear-gradient(180deg,#f8fbff_0%,#ffffff_22%,#f8fafc_100%)]">
+    <div className="flex h-full min-h-0 flex-col bg-white">
       <header className="border-b border-slate-200/80 px-4 py-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -1199,20 +1309,24 @@ function ChatPanelView({
           />
         </div>
 
-        {/* Quick Action Hub */}
-        <div className="mb-3">
-          <p className="mb-2 px-1 text-[11px] font-black uppercase tracking-[0.2em] text-slate-400">빠른 실행</p>
-          <QuickActionHub onAction={handleQuickAction} />
+        <div className="mb-2">
+          <button
+            type="button"
+            onClick={() => setQuickActionsOpen((current) => !current)}
+            className="chat-focus-ring flex min-h-9 w-full items-center justify-between rounded-2xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50"
+            aria-expanded={quickActionsOpen}
+          >
+            <span>빠른 실행</span>
+            <ChevronRight size={14} className={`transition ${quickActionsOpen ? 'rotate-90' : ''}`} />
+          </button>
+          {quickActionsOpen && (
+            <div className="mt-2">
+              <QuickActionHub onAction={handleQuickAction} />
+            </div>
+          )}
         </div>
 
-        <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[28px] border border-blue-100 bg-white shadow-[0_10px_32px_rgba(15,23,42,0.05)]">
-          <div className="border-b border-slate-100 px-4 py-3">
-            <p className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">현재 대화</p>
-            <h3 className="mt-1 text-sm font-black text-slate-900">
-              {workspace.runtimeSessionId ? '현재 대화' : '새 대화'}
-            </h3>
-          </div>
-
+        <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[24px] border border-blue-100 bg-white shadow-[0_10px_32px_rgba(15,23,42,0.05)]">
           <div ref={listRef} className="chat-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
             {workspace.requestState.bootstrapping ? (
               <div className="flex flex-1 items-center justify-center">
@@ -1224,7 +1338,7 @@ function ChatPanelView({
             ) : workspace.messages.length > 0 ? (
               workspace.messages.map((message) => <ChatMessageBubble key={message.id} message={message} />)
             ) : (
-              <EmptyPromptState onPromptClick={(prompt) => void handleSend(prompt)} />
+              <EmptyPromptState />
             )}
           </div>
 

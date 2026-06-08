@@ -1,10 +1,12 @@
 package com.stk.inventory.service;
 
+import com.stk.inventory.dto.MaterialDto;
 import com.stk.inventory.entity.Material;
 import com.stk.inventory.repository.InventoryTransactionRepository;
 import com.stk.inventory.repository.MaterialRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -150,6 +152,39 @@ class MaterialServiceTest {
 
         assertEquals("이미지를 처리할 수 없습니다.", exception.getMessage());
         verify(materialRepository, never()).save(any(Material.class));
+    }
+
+    @Test
+    void updateMaterialKeepsExistingImageWhenPayloadOmitsImageUrl() {
+        MaterialService service = new MaterialService(materialRepository, inventoryTransactionRepository, imageHashService);
+        Material material = Material.builder()
+                .materialCode("MAT-001")
+                .materialName("기존 자재")
+                .location("A-01")
+                .safeStockQty(10)
+                .currentStockQty(3)
+                .imageUrl("data:image/png;base64,existing")
+                .imageHash("existing-hash")
+                .build();
+        MaterialDto dto = new MaterialDto();
+        dto.setMaterialCode("MAT-001");
+        dto.setMaterialName("수정 자재");
+        dto.setDescription("수정 설명");
+        dto.setLocation("A-02");
+        dto.setSafeStockQty(12);
+        dto.setCurrentStockQty(3);
+
+        when(materialRepository.findById("MAT-001")).thenReturn(Optional.of(material));
+        when(materialRepository.save(any(Material.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        MaterialDto updated = service.updateMaterial("MAT-001", dto);
+
+        assertEquals("data:image/png;base64,existing", updated.getImageUrl());
+        ArgumentCaptor<Material> captor = ArgumentCaptor.forClass(Material.class);
+        verify(materialRepository).save(captor.capture());
+        assertEquals("data:image/png;base64,existing", captor.getValue().getImageUrl());
+        assertEquals("existing-hash", captor.getValue().getImageHash());
+        verify(imageHashService, never()).computePHash(any());
     }
 
     private String imageDataUrl(Color color) {

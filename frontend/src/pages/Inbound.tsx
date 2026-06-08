@@ -485,7 +485,7 @@ const Inbound = () => {
             return (
               <article
                 key={transaction.id}
-                className="grid items-center gap-4 px-4 py-4 md:grid-cols-[minmax(0,1.45fr)_112px_112px_132px_264px] md:px-5"
+                className="grid items-center gap-4 px-4 py-4 md:grid-cols-[minmax(0,1fr)_112px_112px_132px] md:px-5 2xl:grid-cols-[minmax(0,1.45fr)_112px_112px_132px_264px]"
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-slate-900">
@@ -510,11 +510,16 @@ const Inbound = () => {
                       : '-'}
                   </p>
                 </div>
-                <div className="rounded-lg bg-slate-50 px-3 py-3 text-center">
+                <div className="min-w-0 rounded-lg bg-slate-50 px-3 py-3 text-center">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">등록자</p>
-                  <p className="mt-1 text-sm font-medium text-slate-700">{transaction.createdByEmail ?? '-'}</p>
+                  <p
+                    className="mt-1 truncate text-sm font-medium text-slate-700"
+                    title={transaction.createdByEmail ?? undefined}
+                  >
+                    {transaction.createdByEmail ?? '-'}
+                  </p>
                 </div>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-2 md:col-span-4 2xl:col-span-1">
                   <button
                     type="button"
                     onClick={() => openEditInbound(transaction)}
@@ -626,20 +631,15 @@ const Inbound = () => {
                     <button
                       type="button"
                       onClick={() => setShowImagePicker(true)}
-                      className="chat-focus-ring group flex w-full items-center gap-3 rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 via-white to-slate-50 p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md"
+                      className="chat-focus-ring flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm transition hover:border-slate-300 hover:bg-slate-50"
                     >
-                      <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-600/20 transition group-hover:bg-blue-700">
-                        <ImagePlus size={20} />
+                      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
+                        <ImagePlus size={18} />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-bold text-slate-900">사진으로 자재 찾기</span>
-                        <span className="mt-0.5 block text-xs leading-5 text-slate-500">
-                          자재명을 몰라도 사진을 올려 썸네일을 보고 바로 선택합니다.
-                        </span>
                       </span>
-                      <span className="hidden rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-blue-700 ring-1 ring-blue-100 sm:inline-flex">
-                        빠른 검색
-                      </span>
+                      <ChevronRight size={16} className="text-slate-400" />
                     </button>
                   </div>
                 </div>
@@ -691,7 +691,6 @@ const Inbound = () => {
                       placeholder="예: QA-T1 선반 A"
                       maxLength={120}
                     />
-                    <p className="mt-2 text-xs text-slate-400">필요하면 여기서 자재 위치를 함께 수정합니다.</p>
                   </div>
                   <div>
                     <label htmlFor="inbound-quantity" className="mb-2 block text-sm font-semibold text-slate-700">
