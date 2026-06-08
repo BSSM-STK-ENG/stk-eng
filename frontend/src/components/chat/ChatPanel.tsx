@@ -3,14 +3,13 @@ import {
   Bot,
   ChevronRight,
   Database,
+  KeyRound,
   LoaderCircle,
   MessageCircle,
   MoreHorizontal,
-  Package,
   Search,
   Send,
   Settings,
-  ShieldCheck,
   Square,
   Trash2,
   X,
@@ -22,6 +21,7 @@ import type {
   AiPreferences,
   ChatMessage,
   CredentialConnectionTestResponse,
+  ProviderCredential,
   ProviderDescriptor,
   ProviderType,
   QuickSearchMaterial,
@@ -49,54 +49,15 @@ type ChatPanelViewProps = ChatPanelProps & {
 interface SettingsState {
   provider: ProviderType;
   model: string;
+  apiKey: string;
 }
 
 const PROVIDER_ICONS: Record<string, string> = {
   gemma: 'G',
+  openai: 'O',
+  anthropic: 'C',
+  google: 'G',
 };
-
-const QUICK_ACTIONS = [
-  {
-    key: 'search',
-    label: '재고 검색',
-    icon: Search,
-    path: null,
-    focusSearch: true,
-    color: 'bg-blue-50 text-blue-600 border-blue-100',
-  },
-  {
-    key: 'low-stock',
-    label: '안전재고 확인',
-    icon: ShieldCheck,
-    path: '/stock/current?scope=LOW',
-    focusSearch: false,
-    color: 'bg-amber-50 text-amber-600 border-amber-100',
-  },
-  {
-    key: 'inbound',
-    label: '입고 현황',
-    icon: Package,
-    path: '/inbound',
-    focusSearch: false,
-    color: 'bg-emerald-50 text-emerald-600 border-emerald-100',
-  },
-  {
-    key: 'outbound',
-    label: '출고 현황',
-    icon: ChevronRight,
-    path: '/outbound',
-    focusSearch: false,
-    color: 'bg-violet-50 text-violet-600 border-violet-100',
-  },
-  {
-    key: 'closing',
-    label: '월마감 확인',
-    icon: Database,
-    path: '/closing',
-    focusSearch: false,
-    color: 'bg-rose-50 text-rose-600 border-rose-100',
-  },
-] as const;
 
 type TraceTarget = {
   label: string;
@@ -237,7 +198,22 @@ function buildTraceTargets(trace: ToolTrace) {
   return targets.filter((target, index, list) => list.findIndex((item) => item.path === target.path) === index);
 }
 
-function getProviderCredentialPresentation(_provider: ProviderType) {
+function getProviderCredentialPresentation(provider: ProviderType, credential?: ProviderCredential) {
+  if (provider !== 'gemma') {
+    if (credential?.hasKey) {
+      return {
+        label: 'API 연결됨',
+        tone: 'bg-emerald-50 text-emerald-700',
+        detail: credential.maskedKey ? `${credential.maskedKey} 저장됨` : '저장된 API 키를 사용합니다.',
+      };
+    }
+    return {
+      label: 'API 키 필요',
+      tone: 'bg-amber-50 text-amber-700',
+      detail: '이 모델로 답하려면 API 키를 저장해야 합니다.',
+    };
+  }
+
   return {
     label: '내장 모델',
     tone: 'bg-emerald-50 text-emerald-700',
@@ -348,105 +324,36 @@ function TraceDisclosure({ trace }: { trace: ToolTrace }) {
   );
 }
 
-function ConsentModal({
-  open,
-  title,
-  description,
-  onConfirm,
-  onCancel,
-}: {
-  open: boolean;
-  title: string;
-  description: string;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  if (!open || typeof document === 'undefined') {
-    return null;
-  }
-
-  return createPortal(
-    <div className="fixed inset-0 z-[10001] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
-      <button type="button" className="absolute inset-0" aria-label="확인 취소" onClick={onCancel} />
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="relative z-[10002] w-full max-w-sm overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-[0_28px_80px_rgba(15,23,42,0.22)]"
-      >
-        <div className="px-6 py-6 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50">
-            <ShieldCheck size={24} className="text-blue-600" />
-          </div>
-          <h3 className="text-lg font-black text-slate-900">{title}</h3>
-          <p className="mt-2 text-sm leading-6 text-slate-500">{description}</p>
-        </div>
-        <div className="flex gap-3 border-t border-slate-100 px-5 py-4">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="chat-focus-ring flex-1 rounded-[18px] border border-slate-200 px-4 py-3 text-sm font-bold text-slate-500 transition hover:bg-slate-50"
-          >
-            취소
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            className="chat-focus-ring flex-1 rounded-[18px] bg-blue-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-blue-700"
-          >
-            실행
-          </button>
-        </div>
-      </section>
-    </div>,
-    document.body,
-  );
-}
-
-function QuickSearchBar({
-  query,
-  onChange,
-  onSearch,
+function QuickSearchResultsPanel({
   onClear,
   loading,
   results,
   error,
   onMaterialClick,
-  searchInputRef,
 }: {
-  query: string;
-  onChange: (value: string) => void;
-  onSearch: () => void;
   onClear: () => void;
   loading: boolean;
   results: QuickSearchResult | null;
   error: string | null;
   onMaterialClick: (material: QuickSearchMaterial) => void;
-  searchInputRef: React.RefObject<HTMLInputElement | null>;
 }) {
+  if (!loading && !error && !results) {
+    return null;
+  }
+
   return (
-    <div className="space-y-2">
-      <div className="relative">
-        <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-        <input
-          ref={searchInputRef}
-          type="text"
-          value={query}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && query.trim()) {
-              onSearch();
-            }
-          }}
-          placeholder="자재명, 코드, 거래내역 검색..."
-          className="chat-focus-ring w-full rounded-[18px] border border-slate-200 bg-white py-2.5 pl-10 pr-10 text-sm font-medium text-slate-700 shadow-sm placeholder:text-slate-300"
-        />
-        {query && (
+    <div className="mb-3 rounded-[18px] border border-slate-200 bg-slate-50 p-2.5">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600">
+          <Search size={13} />
+          자재 검색 결과
+        </span>
+        {(results || error) && (
           <button
             type="button"
             onClick={onClear}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-            aria-label="검색 초기화"
+            className="chat-focus-ring inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
+            aria-label="자재 검색 결과 닫기"
           >
             <X size={14} />
           </button>
@@ -454,14 +361,14 @@ function QuickSearchBar({
       </div>
 
       {loading && (
-        <div className="flex items-center gap-2 rounded-[16px] border border-blue-100 bg-blue-50/80 px-4 py-3 text-sm font-medium text-blue-700">
+        <div className="flex items-center gap-2 rounded-[12px] border border-blue-100 bg-blue-50/80 px-3 py-2 text-sm font-medium text-blue-700">
           <LoaderCircle size={14} className="animate-spin" />
           검색 중...
         </div>
       )}
 
       {error && (
-        <div className="rounded-[16px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+        <div className="rounded-[12px] border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">
           {error}
         </div>
       )}
@@ -478,7 +385,7 @@ function QuickSearchBar({
                   key={material.materialCode}
                   type="button"
                   onClick={() => onMaterialClick(material)}
-                  className="chat-focus-ring w-full rounded-[16px] border border-slate-200 bg-white px-3.5 py-2.5 text-left transition hover:border-blue-200 hover:bg-blue-50/50"
+                  className="chat-focus-ring w-full rounded-[12px] border border-slate-200 bg-white px-3 py-2 text-left transition hover:border-slate-300 hover:bg-slate-50"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-sm font-bold text-slate-800">{material.materialName}</p>
@@ -514,7 +421,7 @@ function QuickSearchBar({
                 최근 거래 ({results.recentTransactions.length})
               </p>
               {results.recentTransactions.slice(0, 3).map((tx) => (
-                <div key={tx.id} className="rounded-[16px] border border-slate-200 bg-white px-3.5 py-2.5">
+                <div key={tx.id} className="rounded-[12px] border border-slate-200 bg-white px-3 py-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-bold text-slate-800">{tx.materialCode}</span>
                     <span
@@ -536,7 +443,7 @@ function QuickSearchBar({
           )}
 
           {results.currentClosing && (
-            <div className="rounded-[16px] border border-slate-200 bg-white px-3.5 py-2.5">
+            <div className="rounded-[12px] border border-slate-200 bg-white px-3 py-2">
               <p className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">월마감 상태</p>
               <div className="mt-1 flex items-center justify-between">
                 <span className="text-sm font-bold text-slate-800">{results.currentClosing.closingMonth}</span>
@@ -550,33 +457,12 @@ function QuickSearchBar({
           )}
 
           {results.materials.length === 0 && results.recentTransactions.length === 0 && !results.currentClosing && (
-            <div className="rounded-[16px] border border-slate-200 bg-slate-50 px-4 py-3 text-center text-sm text-slate-500">
+            <div className="rounded-[12px] border border-slate-200 bg-white px-3 py-2 text-center text-sm text-slate-500">
               검색 결과가 없습니다.
             </div>
           )}
         </div>
       )}
-    </div>
-  );
-}
-
-function QuickActionHub({ onAction }: { onAction: (action: (typeof QUICK_ACTIONS)[number]) => void }) {
-  return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-      {QUICK_ACTIONS.map((action) => {
-        const Icon = action.icon;
-        return (
-          <button
-            key={action.key}
-            type="button"
-            onClick={() => onAction(action)}
-            className={`chat-focus-ring group flex flex-col items-center gap-2 rounded-[18px] border px-3 py-3 text-center transition hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(15,23,42,0.08)] ${action.color}`}
-          >
-            <Icon size={18} className="shrink-0 transition group-hover:scale-110" />
-            <span className="text-[11px] font-bold leading-tight">{action.label}</span>
-          </button>
-        );
-      })}
     </div>
   );
 }
@@ -626,6 +512,7 @@ function SettingsModal({
   open,
   onClose,
   providers,
+  credentials,
   settings,
   setSettings,
   testResult,
@@ -639,6 +526,7 @@ function SettingsModal({
   open: boolean;
   onClose: () => void;
   providers: ProviderDescriptor[];
+  credentials: Record<string, ProviderCredential>;
   settings: SettingsState;
   setSettings: (next: SettingsState) => void;
   testResult: CredentialConnectionTestResponse | null;
@@ -653,8 +541,13 @@ function SettingsModal({
     providers.find((item) => item.provider === settings.provider) ?? getProviderFallback(settings.provider);
   const activeModels =
     activeProvider.models.length > 0 ? activeProvider.models : getProviderFallback(activeProvider.provider).models;
-  const credentialMeta = getProviderCredentialPresentation(settings.provider);
+  const activeCredential = credentials[settings.provider];
+  const credentialMeta = getProviderCredentialPresentation(settings.provider, activeCredential);
   const isCurrentTestResult = testResult?.provider === settings.provider && testResult?.model === settings.model;
+  const requiresApiKey = settings.provider !== 'gemma';
+  const canSave =
+    !saving && !testing && (!requiresApiKey || Boolean(settings.apiKey.trim() || activeCredential?.hasKey));
+  const canTest = !testing && (!requiresApiKey || Boolean(settings.apiKey.trim()));
 
   useEffect(() => {
     if (!open) {
@@ -679,12 +572,12 @@ function SettingsModal({
         role="dialog"
         aria-modal="true"
         aria-label="AI 설정"
-        className="relative z-[10000] w-full max-w-3xl overflow-hidden rounded-[28px] border border-blue-100 bg-white shadow-[0_28px_80px_rgba(15,23,42,0.22)]"
+        className="relative z-[10000] w-full max-w-3xl overflow-hidden rounded-[20px] border border-slate-200 bg-white shadow-[0_28px_80px_rgba(15,23,42,0.18)]"
       >
         <header className="flex items-start justify-between border-b border-slate-200/80 bg-slate-50/80 px-5 py-4">
           <div>
-            <p className="text-[11px] font-black text-blue-500">AI 설정</p>
-            <h3 className="mt-1 text-xl font-black text-slate-900">내장 Gemma 설정</h3>
+            <p className="text-[11px] font-black text-slate-500">AI 설정</p>
+            <h3 className="mt-1 text-xl font-black text-slate-900">모델 연결</h3>
           </div>
           <button
             type="button"
@@ -710,6 +603,7 @@ function SettingsModal({
                         ...settings,
                         provider: provider.provider,
                         model: provider.models[0]?.id ?? settings.model,
+                        apiKey: '',
                       })
                     }
                     className={`chat-focus-ring w-full rounded-[20px] border px-3 py-3 text-left transition ${
@@ -725,8 +619,10 @@ function SettingsModal({
                         <p className="truncate text-xs text-slate-500">{provider.description ?? '모델 카탈로그'}</p>
                       </div>
                     </div>
-                    <div className="mt-3 flex items-center justify-between text-[11px] font-semibold text-slate-400">
-                      <span>브라우저 내장</span>
+                    <div className="mt-3 flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-400">
+                      <span className="truncate">
+                        {getProviderCredentialPresentation(provider.provider, credentials[provider.provider]).label}
+                      </span>
                       <span>{provider.models.length} models</span>
                     </div>
                   </button>
@@ -748,6 +644,7 @@ function SettingsModal({
                       ...settings,
                       provider,
                       model: nextModels[0]?.id ?? settings.model,
+                      apiKey: '',
                     });
                   }}
                   className="chat-focus-ring rounded-[18px] border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700"
@@ -779,11 +676,11 @@ function SettingsModal({
             <div className="grid gap-3 md:grid-cols-2">
               <div className="rounded-[20px] border border-slate-200 bg-slate-50 px-4 py-3">
                 <p className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">실행 방식</p>
-                <p className="mt-1 text-sm font-bold text-slate-700">브라우저 내장</p>
+                <p className="mt-1 text-sm font-bold text-slate-700">{requiresApiKey ? '서버 API' : '브라우저 내장'}</p>
                 <p className="mt-2 text-xs leading-5 text-slate-500">{credentialMeta.detail}</p>
               </div>
               <div className="rounded-[20px] border border-slate-200 bg-slate-50 px-4 py-3">
-                <p className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">브라우저 지원</p>
+                <p className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">연결 상태</p>
                 <p className="mt-1 text-sm font-bold text-slate-700">
                   {isCurrentTestResult
                     ? testResult?.success
@@ -794,17 +691,39 @@ function SettingsModal({
                 <p className="mt-2 text-xs leading-5 text-slate-500">
                   {isCurrentTestResult
                     ? `${testResult?.message} · ${formatDateTime(testResult?.checkedAt)}`
-                    : 'WebGPU 지원 브라우저에서 바로 실행됩니다.'}
+                    : credentialMeta.detail}
                 </p>
               </div>
             </div>
 
             <div className="grid gap-3 md:grid-cols-2">
               <div className="rounded-[20px] border border-slate-200 bg-white px-4 py-3">
-                <p className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">기본 동작</p>
-                <p className="mt-1 text-sm font-bold text-slate-700">진입 즉시 사용</p>
+                <p className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">API 키</p>
+                {requiresApiKey ? (
+                  <div className="mt-2">
+                    <div className="relative">
+                      <KeyRound
+                        size={15}
+                        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                      />
+                      <input
+                        type="password"
+                        value={settings.apiKey}
+                        onChange={(event) => setSettings({ ...settings, apiKey: event.target.value })}
+                        placeholder={activeCredential?.hasKey ? '저장된 키 유지' : 'API 키 입력'}
+                        className="chat-focus-ring w-full rounded-[14px] border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm font-medium text-slate-700 placeholder:text-slate-300"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <p className="mt-2 text-sm font-bold text-slate-700">키 입력 없음</p>
+                )}
                 <p className="mt-2 text-xs leading-5 text-slate-500">
-                  브라우저가 Gemma 4 모델을 로드해 로컬에서 답변합니다.
+                  {requiresApiKey
+                    ? activeCredential?.hasKey
+                      ? '비워두면 저장된 키를 그대로 씁니다.'
+                      : '키를 저장해야 백엔드 AI가 응답합니다.'
+                    : '로컬 브라우저 모델을 사용합니다.'}
                 </p>
               </div>
               <div className="rounded-[20px] border border-slate-200 bg-white px-4 py-3">
@@ -812,7 +731,9 @@ function SettingsModal({
                 <p className="mt-1 text-sm font-bold text-slate-700">
                   {activeModels.find((model) => model.id === settings.model)?.name ?? settings.model}
                 </p>
-                <p className="mt-2 text-xs leading-5 text-slate-500">API 키 없이 사용할 기본 모델입니다.</p>
+                <p className="mt-2 text-xs leading-5 text-slate-500">
+                  {activeProvider.description ?? credentialMeta.detail}
+                </p>
               </div>
             </div>
 
@@ -843,7 +764,7 @@ function SettingsModal({
                 <button
                   type="button"
                   onClick={onTest}
-                  disabled={testing}
+                  disabled={!canTest}
                   className="chat-focus-ring inline-flex items-center justify-center gap-2 rounded-[18px] border border-slate-200 px-4 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {testing && <LoaderCircle size={15} className="animate-spin" />}
@@ -859,7 +780,7 @@ function SettingsModal({
                 <button
                   type="button"
                   onClick={onSave}
-                  disabled={saving || testing}
+                  disabled={!canSave}
                   className="chat-focus-ring inline-flex items-center justify-center gap-2 rounded-[18px] bg-blue-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300"
                 >
                   {saving && <LoaderCircle size={15} className="animate-spin" />}
@@ -875,10 +796,52 @@ function SettingsModal({
   );
 }
 
-function EmptyPromptState() {
+function EmptyPromptState({ message = '질문을 입력하세요' }: { message?: string }) {
   return (
     <div className="flex h-full items-center justify-center px-4 text-center">
-      <p className="text-sm font-semibold text-slate-400">질문을 입력하세요</p>
+      <p className="text-sm font-semibold text-slate-400">{message}</p>
+    </div>
+  );
+}
+
+function ConversationSearchBar({
+  value,
+  onChange,
+  matchCount,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  matchCount: number;
+}) {
+  return (
+    <div className="mb-3">
+      <div className="relative">
+        <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+        <input
+          type="text"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder="대화 내용 검색"
+          className="chat-focus-ring w-full rounded-[14px] border border-slate-200 bg-white py-2.5 pl-9 pr-20 text-sm font-medium text-slate-700 placeholder:text-slate-300"
+        />
+        <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+          {value.trim() && (
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
+              {matchCount}건
+            </span>
+          )}
+          {value && (
+            <button
+              type="button"
+              onClick={() => onChange('')}
+              className="chat-focus-ring inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              aria-label="대화 검색 초기화"
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -1040,41 +1003,32 @@ function ChatPanelView({
   const navigate = useNavigate();
   const listRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [quickActionsOpen, setQuickActionsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [consentModal, setConsentModal] = useState<{
-    open: boolean;
-    title: string;
-    description: string;
-    onConfirm: () => void;
-    onCancel: () => void;
-  }>({
-    open: false,
-    title: '',
-    description: '',
-    onConfirm: () => {},
-    onCancel: () => {},
-  });
+  const [conversationSearch, setConversationSearch] = useState('');
   const [settings, setSettings] = useState<SettingsState>({
     provider: workspace.draft.provider,
     model: workspace.draft.model,
+    apiKey: '',
   });
 
   const activeProviderLabel = useMemo(
     () => getProviderLabel(workspace.draft.provider, workspace.providers),
     [workspace.draft.provider, workspace.providers],
   );
-  const activeCredentialMeta = getProviderCredentialPresentation(workspace.draft.provider);
-  const hasActiveKey = true;
+  const activeCredentialMeta = getProviderCredentialPresentation(
+    workspace.draft.provider,
+    workspace.credentials[workspace.draft.provider],
+  );
+  const hasActiveKey = workspace.draft.provider === 'gemma' || workspace.credentials[workspace.draft.provider]?.hasKey;
   const messageCount = workspace.messages.length;
-
-  useEffect(() => {
-    if (messageCount > 0) {
-      setQuickActionsOpen(false);
+  const normalizedConversationSearch = conversationSearch.trim().toLowerCase();
+  const visibleMessages = useMemo(() => {
+    if (!normalizedConversationSearch) {
+      return workspace.messages;
     }
-  }, [messageCount]);
+    return workspace.messages.filter((message) => message.content.toLowerCase().includes(normalizedConversationSearch));
+  }, [normalizedConversationSearch, workspace.messages]);
 
   const updateSettings = (next: SettingsState) => {
     workspace.clearNotices();
@@ -1118,6 +1072,7 @@ function ChatPanelView({
     updateSettings({
       provider: workspace.draft.provider,
       model: workspace.draft.model,
+      apiKey: '',
     });
   };
 
@@ -1151,39 +1106,6 @@ function ChatPanelView({
     setMenuOpen(false);
   };
 
-  const requestConsent = useCallback((title: string, description: string): Promise<boolean> => {
-    return new Promise((resolve) => {
-      setConsentModal({
-        open: true,
-        title,
-        description,
-        onConfirm: () => {
-          setConsentModal((prev) => ({ ...prev, open: false }));
-          resolve(true);
-        },
-        onCancel: () => {
-          setConsentModal((prev) => ({ ...prev, open: false }));
-          resolve(false);
-        },
-      });
-    });
-  }, []);
-
-  const handleQuickAction = useCallback(
-    async (action: (typeof QUICK_ACTIONS)[number]) => {
-      if (action.focusSearch) {
-        searchInputRef.current?.focus();
-        return;
-      }
-      if (action.path) {
-        const confirmed = await requestConsent('페이지 이동', `${action.label} 페이지로 이동하시겠습니까?`);
-        if (!confirmed) return;
-        navigate(action.path);
-      }
-    },
-    [navigate, requestConsent],
-  );
-
   const handleCommand = useCallback(
     (command: string) => {
       if (command === '/stock') {
@@ -1199,7 +1121,7 @@ function ChatPanelView({
           '/help — 사용 가능한 명령어:\n/search <검색어> — 빠른 검색\n/stock — 재고 현황\n/inbound — 입고 현황\n/outbound — 출고 현황\n/close — 월마감 확인',
         );
       } else if (command === '/search') {
-        searchInputRef.current?.focus();
+        workspace.setComposerValue('/search ');
       } else if (command.startsWith('/search ')) {
         const query = command.replace('/search ', '').trim();
         if (query) {
@@ -1294,37 +1216,19 @@ function ChatPanelView({
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col px-4 py-4">
-        {/* Quick Search Bar */}
-        <div className="mb-3">
-          <QuickSearchBar
-            query={workspace.quickSearchQuery}
-            onChange={workspace.setQuickSearchQuery}
-            onSearch={() => workspace.executeQuickSearch()}
-            onClear={workspace.clearQuickSearch}
-            loading={workspace.quickSearchLoading}
-            results={workspace.quickSearchResults}
-            error={workspace.quickSearchError}
-            onMaterialClick={handleMaterialClick}
-            searchInputRef={searchInputRef}
-          />
-        </div>
+        <ConversationSearchBar
+          value={conversationSearch}
+          onChange={setConversationSearch}
+          matchCount={visibleMessages.length}
+        />
 
-        <div className="mb-2">
-          <button
-            type="button"
-            onClick={() => setQuickActionsOpen((current) => !current)}
-            className="chat-focus-ring flex min-h-9 w-full items-center justify-between rounded-2xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50"
-            aria-expanded={quickActionsOpen}
-          >
-            <span>빠른 실행</span>
-            <ChevronRight size={14} className={`transition ${quickActionsOpen ? 'rotate-90' : ''}`} />
-          </button>
-          {quickActionsOpen && (
-            <div className="mt-2">
-              <QuickActionHub onAction={handleQuickAction} />
-            </div>
-          )}
-        </div>
+        <QuickSearchResultsPanel
+          onClear={workspace.clearQuickSearch}
+          loading={workspace.quickSearchLoading}
+          results={workspace.quickSearchResults}
+          error={workspace.quickSearchError}
+          onMaterialClick={handleMaterialClick}
+        />
 
         <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[24px] border border-blue-100 bg-white shadow-[0_10px_32px_rgba(15,23,42,0.05)]">
           <div ref={listRef} className="chat-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
@@ -1335,10 +1239,12 @@ function ChatPanelView({
                   설정을 불러오는 중입니다
                 </div>
               </div>
-            ) : workspace.messages.length > 0 ? (
-              workspace.messages.map((message) => <ChatMessageBubble key={message.id} message={message} />)
+            ) : visibleMessages.length > 0 ? (
+              visibleMessages.map((message) => <ChatMessageBubble key={message.id} message={message} />)
             ) : (
-              <EmptyPromptState />
+              <EmptyPromptState
+                message={normalizedConversationSearch ? '대화 검색 결과가 없습니다' : '질문을 입력하세요'}
+              />
             )}
           </div>
 
@@ -1370,6 +1276,7 @@ function ChatPanelView({
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         providers={workspace.providers}
+        credentials={workspace.credentials}
         settings={settings}
         setSettings={updateSettings}
         testResult={workspace.credentialTestResult}
@@ -1379,14 +1286,6 @@ function ChatPanelView({
         info={workspace.requestState.info}
         testing={workspace.requestState.testingCredential}
         saving={workspace.requestState.savingSettings}
-      />
-
-      <ConsentModal
-        open={consentModal.open}
-        title={consentModal.title}
-        description={consentModal.description}
-        onConfirm={consentModal.onConfirm}
-        onCancel={consentModal.onCancel}
       />
     </div>
   );

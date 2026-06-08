@@ -4,7 +4,16 @@ import { DEFAULT_PROVIDER_CATALOG } from '../chatDefaults';
 import { useChatWorkspace } from '../useChatWorkspace';
 
 const apiMocks = vi.hoisted(() => ({
+  deleteChatCredential: vi.fn(),
+  getAiPreferences: vi.fn(),
+  getChatCredentials: vi.fn(),
+  getChatModels: vi.fn(),
+  getChatProviders: vi.fn(),
+  saveAiPreferences: vi.fn(),
+  saveChatCredential: vi.fn(),
+  sendChatMessage: vi.fn(),
   sendQuickSearch: vi.fn(),
+  testChatCredential: vi.fn(),
 }));
 
 const browserGemmaMocks = vi.hoisted(() => ({
@@ -17,7 +26,16 @@ const inventoryContextMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../api/chat', () => ({
+  deleteChatCredential: apiMocks.deleteChatCredential,
+  getAiPreferences: apiMocks.getAiPreferences,
+  getChatCredentials: apiMocks.getChatCredentials,
+  getChatModels: apiMocks.getChatModels,
+  getChatProviders: apiMocks.getChatProviders,
+  saveAiPreferences: apiMocks.saveAiPreferences,
+  saveChatCredential: apiMocks.saveChatCredential,
+  sendChatMessage: apiMocks.sendChatMessage,
   sendQuickSearch: apiMocks.sendQuickSearch,
+  testChatCredential: apiMocks.testChatCredential,
 }));
 
 vi.mock('../browserGemma', () => ({
@@ -33,6 +51,45 @@ describe('useChatWorkspace', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
+    apiMocks.getChatProviders.mockResolvedValue([]);
+    apiMocks.getChatModels.mockResolvedValue([]);
+    apiMocks.getChatCredentials.mockResolvedValue([]);
+    apiMocks.getAiPreferences.mockResolvedValue(null);
+    apiMocks.saveAiPreferences.mockImplementation(async (payload) => ({
+      provider: payload.provider,
+      model: payload.model,
+      chatPanelEnabled: payload.chatPanelEnabled ?? true,
+    }));
+    apiMocks.saveChatCredential.mockImplementation(async (provider, payload) => ({
+      provider,
+      hasKey: Boolean(payload.apiKey),
+      maskedKey: 'sk-...',
+      status: 'verified',
+      validationStatus: 'success',
+      validationMessage: '연결됨',
+      validatedAt: '2026-03-22T10:00:00.000Z',
+    }));
+    apiMocks.testChatCredential.mockResolvedValue({
+      success: true,
+      provider: 'openai',
+      model: 'gpt-5-mini',
+      message: '연결 확인 완료',
+      checkedAt: '2026-03-22T10:00:00.000Z',
+    });
+    apiMocks.deleteChatCredential.mockResolvedValue(undefined);
+    apiMocks.sendChatMessage.mockResolvedValue({
+      assistantMessage: {
+        id: 'backend-assistant',
+        sessionId: '11111111-1111-4111-8111-111111111111',
+        role: 'assistant',
+        content: '백엔드 AI 응답',
+        createdAt: '2026-03-22T10:00:00.000Z',
+      },
+      sessionId: '11111111-1111-4111-8111-111111111111',
+      messageId: 'backend-assistant',
+      provider: 'openai',
+      model: 'gpt-5-mini',
+    });
     apiMocks.sendQuickSearch.mockResolvedValue({
       query: 'bolt',
       materials: [],
@@ -60,7 +117,7 @@ describe('useChatWorkspace', () => {
     expect(result.current.credentials.gemma?.hasKey).toBe(true);
   });
 
-  it('runs messages in the browser without a backend chat API', async () => {
+  it('runs messages in the browser when no backend provider key is configured', async () => {
     const { result } = renderHook(() => useChatWorkspace());
 
     await waitFor(() => {
@@ -82,7 +139,7 @@ describe('useChatWorkspace', () => {
     expect(result.current.messages.at(-1)?.content).toBe('브라우저 Gemma 응답');
   });
 
-  it('passes inventory DB context into Gemma and keeps the evidence trace', async () => {
+  it('answers direct inventory DB evidence without waiting for Gemma', async () => {
     inventoryContextMocks.buildInventoryChatContext.mockResolvedValueOnce({
       promptContext: '[DB_CONTEXT]\n직접답: 어제(2026-05-11) 들어온 재고는 0개입니다.\n[/DB_CONTEXT]',
       directAnswer: '어제(2026-05-11) 들어온 재고는 0개입니다.',
@@ -113,30 +170,27 @@ describe('useChatWorkspace', () => {
       await result.current.sendMessage();
     });
 
-    expect(browserGemmaMocks.generateBrowserGemmaResponse).toHaveBeenCalledWith(
-      '어제 들어온 재고가 몇 개야?',
-      expect.stringContaining('직접답: 어제(2026-05-11) 들어온 재고는 0개입니다.'),
-    );
+    expect(browserGemmaMocks.generateBrowserGemmaResponse).not.toHaveBeenCalled();
+    expect(apiMocks.sendChatMessage).not.toHaveBeenCalled();
     expect(result.current.messages.at(-1)?.content).toBe('어제(2026-05-11) 들어온 재고는 0개입니다.');
     expect(result.current.messages.at(-1)?.toolTrace?.[0]?.title).toBe('어제 입고 조회');
   });
 
-  it('falls back to the direct inventory answer when browser Gemma is unavailable', async () => {
+  it('summarizes DB context locally when inventory evidence has no direct one-line answer', async () => {
     inventoryContextMocks.buildInventoryChatContext.mockResolvedValueOnce({
-      promptContext: '[DB_CONTEXT]\n직접답: 어제(2026-05-11) 들어온 재고는 0개입니다.\n[/DB_CONTEXT]',
-      directAnswer: '어제(2026-05-11) 들어온 재고는 0개입니다.',
+      promptContext:
+        '[DB_CONTEXT]\n안전재고 이하 품목 수: 2개\n전체 품목 수: 10개\n안전재고 이하 품목 예시:\n- MAT-001 Bolt: 현재 1개 / 안전 5개\n[/DB_CONTEXT]',
       toolTrace: [
         {
           kind: 'inventory',
-          title: '어제 입고 조회',
-          summary: '2026-05-11~2026-05-11 입고 0개, 거래 0건',
-          sourceViews: ['GET /inventory/ledger?type=IN&from=2026-05-11&to=2026-05-11&size=100'],
-          rowCount: 0,
+          title: '안전재고 조회',
+          summary: '안전재고 이하 2개 / 전체 10개',
+          sourceViews: ['GET /materials'],
+          rowCount: 10,
           durationMs: 12,
         },
       ],
     });
-    browserGemmaMocks.generateBrowserGemmaResponse.mockRejectedValueOnce(new Error('WebGPU unavailable'));
     const { result } = renderHook(() => useChatWorkspace());
 
     await waitFor(() => {
@@ -144,61 +198,77 @@ describe('useChatWorkspace', () => {
     });
 
     act(() => {
-      result.current.setComposerValue('어제 들어온 재고가 몇 개야?');
+      result.current.setComposerValue('부족 재고 알려줘');
     });
     await act(async () => {
       await result.current.sendMessage();
     });
 
-    expect(result.current.messages.at(-1)?.content).toBe('어제(2026-05-11) 들어온 재고는 0개입니다.');
+    expect(result.current.messages.at(-1)?.content).toContain('안전재고 이하 품목 수: 2개');
+    expect(result.current.messages.at(-1)?.content).toContain('MAT-001 Bolt');
     expect(result.current.messages.at(-1)?.status).toBe('sent');
-    expect(result.current.messages.at(-1)?.toolTrace?.[0]?.title).toBe('어제 입고 조회');
+    expect(result.current.messages.at(-1)?.toolTrace?.[0]?.title).toBe('안전재고 조회');
     expect(result.current.requestState.error).toBeNull();
+    expect(browserGemmaMocks.generateBrowserGemmaResponse).not.toHaveBeenCalled();
   });
 
-  it('falls back to the direct inventory answer when browser Gemma hangs', async () => {
-    inventoryContextMocks.buildInventoryChatContext.mockResolvedValueOnce({
-      promptContext: '[DB_CONTEXT]\n직접답: 어제(2026-05-11) 들어온 재고는 0개입니다.\n[/DB_CONTEXT]',
-      directAnswer: '어제(2026-05-11) 들어온 재고는 0개입니다.',
-      toolTrace: [
-        {
-          kind: 'inventory',
-          title: '어제 입고 조회',
-          summary: '2026-05-11~2026-05-11 입고 0개, 거래 0건',
-          sourceViews: ['GET /inventory/ledger?type=IN&from=2026-05-11&to=2026-05-11&size=100'],
-          rowCount: 0,
-          durationMs: 12,
-        },
-      ],
+  it('uses backend AI when a real provider key is configured', async () => {
+    apiMocks.getChatProviders.mockResolvedValueOnce([
+      {
+        provider: 'openai',
+        label: 'ChatGPT / OpenAI',
+        description: 'OpenAI responses API',
+        models: [],
+      },
+    ]);
+    apiMocks.getChatModels.mockResolvedValueOnce([{ id: 'gpt-5-mini', name: 'GPT-5 Mini', provider: 'openai' }]);
+    apiMocks.getChatCredentials.mockResolvedValueOnce([
+      {
+        provider: 'openai',
+        hasKey: true,
+        maskedKey: 'sk-...',
+        status: 'verified',
+        validationStatus: 'success',
+        validationMessage: '연결됨',
+        validatedAt: '2026-03-22T10:00:00.000Z',
+      },
+    ]);
+    apiMocks.getAiPreferences.mockResolvedValueOnce({
+      provider: 'openai',
+      model: 'gpt-5-mini',
+      chatPanelEnabled: true,
     });
-    browserGemmaMocks.generateBrowserGemmaResponse.mockReturnValueOnce(new Promise(() => {}));
     const { result } = renderHook(() => useChatWorkspace());
 
     await waitFor(() => {
-      expect(result.current.requestState.bootstrapping).toBe(false);
+      expect(result.current.draft.provider).toBe('openai');
+    });
+    expect(result.current.providers.find((provider) => provider.provider === 'openai')?.models).toEqual([
+      { id: 'gpt-5-mini', name: 'GPT-5 Mini', provider: 'openai' },
+    ]);
+
+    act(() => {
+      result.current.setComposerValue('일반 질문');
+    });
+    await act(async () => {
+      await result.current.sendMessage();
     });
 
-    vi.useFakeTimers();
-    try {
-      act(() => {
-        result.current.setComposerValue('어제 들어온 재고가 몇 개야?');
-      });
-      await act(async () => {
-        const sendPromise = result.current.sendMessage();
-        await vi.advanceTimersByTimeAsync(4_001);
-        await sendPromise;
-      });
-
-      expect(result.current.messages.at(-1)?.content).toBe('어제(2026-05-11) 들어온 재고는 0개입니다.');
-      expect(result.current.messages.at(-1)?.status).toBe('sent');
-      expect(result.current.requestState.sendingMessage).toBe(false);
-      expect(result.current.requestState.error).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(apiMocks.sendChatMessage).toHaveBeenCalledWith(
+      {
+        sessionId: null,
+        provider: 'openai',
+        model: 'gpt-5-mini',
+        message: '일반 질문',
+        contextMode: 'inventory',
+      },
+      expect.any(AbortSignal),
+    );
+    expect(browserGemmaMocks.generateBrowserGemmaResponse).not.toHaveBeenCalled();
+    expect(result.current.messages.at(-1)?.content).toBe('백엔드 AI 응답');
   });
 
-  it('keeps the browser runtime session until conversation reset', async () => {
+  it('keeps the local runtime session until conversation reset', async () => {
     const { result } = renderHook(() => useChatWorkspace());
 
     await waitFor(() => {
@@ -236,6 +306,58 @@ describe('useChatWorkspace', () => {
     expect(browserGemmaMocks.generateBrowserGemmaResponse).toHaveBeenNthCalledWith(3, '셋째 질문', null);
   });
 
+  it('passes backend session ids back to backend AI only when they are UUIDs', async () => {
+    apiMocks.getChatProviders.mockResolvedValue([
+      {
+        provider: 'openai',
+        label: 'ChatGPT / OpenAI',
+        models: [{ id: 'gpt-5-mini', name: 'GPT-5 Mini', provider: 'openai' }],
+      },
+    ]);
+    apiMocks.getChatCredentials.mockResolvedValue([
+      {
+        provider: 'openai',
+        hasKey: true,
+        maskedKey: 'sk-...',
+        status: 'verified',
+        validationStatus: 'success',
+        validationMessage: '연결됨',
+        validatedAt: '2026-03-22T10:00:00.000Z',
+      },
+    ]);
+    apiMocks.getAiPreferences.mockResolvedValue({
+      provider: 'openai',
+      model: 'gpt-5-mini',
+      chatPanelEnabled: true,
+    });
+    const { result } = renderHook(() => useChatWorkspace());
+
+    await waitFor(() => {
+      expect(result.current.draft.provider).toBe('openai');
+    });
+
+    act(() => {
+      result.current.setComposerValue('첫 질문');
+    });
+    await act(async () => {
+      await result.current.sendMessage();
+    });
+
+    act(() => {
+      result.current.setComposerValue('둘째 질문');
+    });
+    await act(async () => {
+      await result.current.sendMessage();
+    });
+
+    expect(apiMocks.sendChatMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        sessionId: '11111111-1111-4111-8111-111111111111',
+      }),
+      expect.any(AbortSignal),
+    );
+  });
+
   it('applies Gemma settings without saving API credentials', async () => {
     const { result } = renderHook(() => useChatWorkspace());
 
@@ -253,6 +375,42 @@ describe('useChatWorkspace', () => {
 
     expect(result.current.preferences?.provider).toBe('gemma');
     expect(result.current.preferences?.chatPanelEnabled).toBe(true);
+    expect(apiMocks.saveChatCredential).not.toHaveBeenCalled();
+  });
+
+  it('saves API credentials before applying backend provider settings', async () => {
+    apiMocks.getChatProviders.mockResolvedValueOnce([
+      {
+        provider: 'openai',
+        label: 'ChatGPT / OpenAI',
+        description: 'OpenAI responses API',
+        models: [{ id: 'gpt-5-mini', name: 'GPT-5 Mini', provider: 'openai' }],
+      },
+    ]);
+    const { result } = renderHook(() => useChatWorkspace());
+
+    await waitFor(() => {
+      expect(result.current.providers.some((provider) => provider.provider === 'openai')).toBe(true);
+    });
+
+    await act(async () => {
+      const saved = await result.current.applySettings({
+        provider: 'openai',
+        model: 'gpt-5-mini',
+        apiKey: 'sk-test',
+      });
+      expect(saved).toEqual({ provider: 'openai', model: 'gpt-5-mini', chatPanelEnabled: true });
+    });
+
+    expect(apiMocks.saveChatCredential).toHaveBeenCalledWith('openai', {
+      apiKey: 'sk-test',
+      model: 'gpt-5-mini',
+    });
+    expect(apiMocks.saveAiPreferences).toHaveBeenCalledWith({
+      provider: 'openai',
+      model: 'gpt-5-mini',
+      chatPanelEnabled: true,
+    });
   });
 
   it('checks browser Gemma support without an API key', async () => {
@@ -271,6 +429,34 @@ describe('useChatWorkspace', () => {
 
     expect(browserGemmaMocks.getBrowserGemmaStatus).toHaveBeenCalled();
     expect(result.current.requestState.info).toBe('API 키 없이 브라우저에서 Gemma 4를 실행할 수 있습니다.');
+  });
+
+  it('tests backend provider credentials with the entered API key', async () => {
+    apiMocks.getChatProviders.mockResolvedValueOnce([
+      {
+        provider: 'openai',
+        label: 'ChatGPT / OpenAI',
+        models: [{ id: 'gpt-5-mini', name: 'GPT-5 Mini', provider: 'openai' }],
+      },
+    ]);
+    const { result } = renderHook(() => useChatWorkspace());
+
+    await waitFor(() => {
+      expect(result.current.providers.some((provider) => provider.provider === 'openai')).toBe(true);
+    });
+
+    await act(async () => {
+      await result.current.testCredential({
+        provider: 'openai',
+        model: 'gpt-5-mini',
+        apiKey: 'sk-test',
+      });
+    });
+
+    expect(apiMocks.testChatCredential).toHaveBeenCalledWith('openai', {
+      apiKey: 'sk-test',
+      model: 'gpt-5-mini',
+    });
   });
 
   it('skips quick search API calls for blank queries', async () => {

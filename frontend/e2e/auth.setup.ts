@@ -8,6 +8,8 @@ const __dirname = path.dirname(__filename);
 const authFile = path.join(__dirname, '.auth', 'superadmin.json');
 const e2eBusinessUnit = 'QA-T1';
 const e2eMaterialCode = 'AA03340001110/AAS1000001987';
+const e2eMaterialImageUrl =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=';
 const e2eMaterialSeed = {
   materialCode: e2eMaterialCode,
   materialName: 'E2E slash-code material',
@@ -15,6 +17,7 @@ const e2eMaterialSeed = {
   location: 'QA-T1 shelf',
   safeStockQty: 1,
   currentStockQty: 0,
+  imageUrl: e2eMaterialImageUrl,
 };
 
 setup('authenticate super admin', async ({ page, request }) => {

@@ -93,12 +93,12 @@ describe('ChatPanel', () => {
       <ChatPanel mobileOpen={false} onCloseMobile={vi.fn()} collapsed={false} onToggleCollapse={vi.fn()} width={400} />,
     );
 
-    expect(screen.queryByText('내장 Gemma 설정')).not.toBeInTheDocument();
+    expect(screen.queryByText('모델 연결')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '채팅 메뉴' }));
     await user.click(screen.getByRole('button', { name: '설정' }));
 
-    expect(screen.getByText('내장 Gemma 설정')).toBeInTheDocument();
+    expect(screen.getByText('모델 연결')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '실행 확인' })).toBeInTheDocument();
   });
 
@@ -202,7 +202,7 @@ describe('ChatPanel', () => {
     expect(workspace.sendMessage).not.toHaveBeenCalled();
   });
 
-  it('focuses quick search without sending bare slash search as chat', async () => {
+  it('keeps bare slash search in the composer without sending chat', async () => {
     const user = userEvent.setup();
     const workspace = createWorkspace();
     workspace.composerValue = '/search';
@@ -217,6 +217,38 @@ describe('ChatPanel', () => {
 
     expect(workspace.executeQuickSearch).not.toHaveBeenCalled();
     expect(workspace.sendMessage).not.toHaveBeenCalled();
-    expect(screen.getByPlaceholderText('자재명, 코드, 거래내역 검색...')).toHaveFocus();
+    expect(workspace.setComposerValue).toHaveBeenCalledWith('/search ');
+  });
+
+  it('filters visible messages with the conversation search box', async () => {
+    const user = userEvent.setup();
+    mockedUseChatWorkspace.mockReturnValue(
+      createWorkspace([
+        {
+          id: 'm1',
+          sessionId: 'runtime',
+          role: 'assistant',
+          content: '볼트 재고는 10개입니다.',
+          createdAt: '2026-03-22T10:01:00.000Z',
+        },
+        {
+          id: 'm2',
+          sessionId: 'runtime',
+          role: 'assistant',
+          content: '너트 재고는 4개입니다.',
+          createdAt: '2026-03-22T10:02:00.000Z',
+        },
+      ]),
+    );
+
+    renderWithRouter(
+      <ChatPanel mobileOpen={false} onCloseMobile={vi.fn()} collapsed={false} onToggleCollapse={vi.fn()} width={400} />,
+    );
+
+    await user.type(screen.getByPlaceholderText('대화 내용 검색'), '볼트');
+
+    expect(screen.getByText('볼트 재고는 10개입니다.')).toBeInTheDocument();
+    expect(screen.queryByText('너트 재고는 4개입니다.')).not.toBeInTheDocument();
+    expect(screen.queryByText('빠른 실행')).not.toBeInTheDocument();
   });
 });
