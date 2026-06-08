@@ -545,18 +545,7 @@ const StockTrendPanel = ({ materials, loadingMaterials = false, onRefresh }: Sto
               <LineChart size={14} />
               최근 재고 변화
             </div>
-            <h3 className="mt-4 text-2xl font-black tracking-tight text-slate-900 md:text-[30px]">
-              어느 자재 재고가 늘고 줄었는지 바로 보는 그래프
-            </h3>
-            <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-600 md:text-[15px]">
-              기간을 고르고, 비교할 자재를 선택하면, 최근 재고가 얼마나 줄었는지 또는 회복됐는지 선 그래프로 바로 확인할
-              수 있습니다.
-            </p>
-            <div className="mt-4 flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">
-              <span className="rounded-full border border-white/70 bg-white/75 px-3 py-1.5">1. 기간 선택</span>
-              <span className="rounded-full border border-white/70 bg-white/75 px-3 py-1.5">2. 비교할 자재 고르기</span>
-              <span className="rounded-full border border-white/70 bg-white/75 px-3 py-1.5">3. 그래프와 요약 확인</span>
-            </div>
+            <h3 className="mt-3 text-2xl font-black text-slate-900 md:text-[28px]">자재별 재고 변화</h3>
             <div className="mt-4 flex flex-wrap items-center gap-3 text-xs font-medium text-slate-500">
               <span className="rounded-full border border-white/70 bg-white/75 px-3 py-1.5">
                 보는 기간 {formatDateRangeLabel(dateRange.from, dateRange.to)}
@@ -578,8 +567,7 @@ const StockTrendPanel = ({ materials, loadingMaterials = false, onRefresh }: Sto
 
           <div className="flex flex-col gap-3 xl:min-w-[360px] xl:max-w-[420px]">
             <div className="rounded-[24px] border border-white/70 bg-white/80 p-4 shadow-[0_14px_38px_rgba(15,23,42,0.06)]">
-              <p className="text-xs font-bold text-slate-400">얼마 동안 볼까요?</p>
-              <p className="mt-1 text-sm text-slate-600">최근 7일, 30일, 90일 또는 직접 날짜를 고를 수 있습니다.</p>
+              <p className="text-xs font-bold text-slate-400">기간</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {PRESET_OPTIONS.map((option) => (
                   <button
@@ -626,8 +614,7 @@ const StockTrendPanel = ({ materials, loadingMaterials = false, onRefresh }: Sto
             >
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs font-bold text-slate-400">비교할 자재 고르기</p>
-                  <p className="mt-1 text-sm text-slate-600">최대 4개까지 한 그래프에서 같이 볼 수 있습니다.</p>
+                  <p className="text-xs font-bold text-slate-400">비교 자재</p>
                 </div>
                 <button
                   type="button"
@@ -676,9 +663,6 @@ const StockTrendPanel = ({ materials, loadingMaterials = false, onRefresh }: Sto
                     ? '이 자재들은 이미 오늘 처리 목록에 있습니다'
                     : `이 자재 ${selectedCodes.length}개를 오늘 처리 목록에 담기`}
                 </button>
-                <span className="rounded-full bg-slate-100 px-3 py-1 text-[11px] font-semibold text-slate-500">
-                  담아두면 입고, 출고, 원장에서 다시 찾지 않아도 됩니다.
-                </span>
               </div>
 
               {popoverOpen && (
@@ -918,7 +902,7 @@ const StockTrendPanel = ({ materials, loadingMaterials = false, onRefresh }: Sto
                     ))}
                   </div>
 
-                  <div className="overflow-hidden rounded-[24px] border border-slate-100 bg-[linear-gradient(180deg,rgba(248,250,252,0.86),rgba(255,255,255,0.96))] px-2 py-4 sm:px-4">
+                  <div className="overflow-hidden rounded-[24px] border border-slate-100 bg-slate-50 px-2 py-4 sm:px-4">
                     <svg
                       viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
                       role="img"
@@ -937,22 +921,6 @@ const StockTrendPanel = ({ materials, loadingMaterials = false, onRefresh }: Sto
                         setHoverIndex(nextIndex);
                       }}
                     >
-                      <defs>
-                        {chartSeries.map((series) => (
-                          <linearGradient
-                            key={`gradient-${series.materialCode}`}
-                            id={`trend-gradient-${series.materialCode}`}
-                            x1="0"
-                            x2="0"
-                            y1="0"
-                            y2="1"
-                          >
-                            <stop offset="0%" stopColor={series.stroke} stopOpacity="0.22" />
-                            <stop offset="100%" stopColor={series.stroke} stopOpacity="0.02" />
-                          </linearGradient>
-                        ))}
-                      </defs>
-
                       {yTicks.map((tick) => {
                         const normalized = chartMax === chartMin ? 0.5 : (tick - chartMin) / (chartMax - chartMin);
                         const y = baselineY - normalized * plotHeight;
@@ -995,8 +963,8 @@ const StockTrendPanel = ({ materials, loadingMaterials = false, onRefresh }: Sto
                         <path
                           key={`area-${series.materialCode}`}
                           d={series.areaPath}
-                          fill={`url(#trend-gradient-${series.materialCode})`}
-                          opacity="0.9"
+                          fill={series.stroke}
+                          opacity="0.08"
                         />
                       ))}
 

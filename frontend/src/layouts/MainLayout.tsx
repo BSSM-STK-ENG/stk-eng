@@ -328,9 +328,11 @@ const MainLayout = () => {
       </aside>
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-slate-200 bg-white shadow-lg transform transition-transform duration-300 ease-in-out lg:hidden ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-slate-200 bg-white shadow-lg lg:hidden ${
+          sidebarOpen ? '' : 'transition-transform duration-300 ease-in-out'
         }`}
+        style={{ transform: sidebarOpen ? 'none' : 'translateX(-100%)' }}
+        aria-hidden={!sidebarOpen}
       >
         {renderSidebarContent()}
       </aside>

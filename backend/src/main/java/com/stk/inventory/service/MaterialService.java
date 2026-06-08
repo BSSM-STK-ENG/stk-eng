@@ -65,9 +65,11 @@ public class MaterialService {
         material.setLocation(normalizeOptional(dto.getLocation()));
         material.setSafeStockQty(normalizeStockValue(dto.getSafeStockQty()));
 
-        String imageUrl = normalizeOptional(dto.getImageUrl());
-        material.setImageUrl(imageUrl);
-        material.setImageHash(computeOptionalImageHash(imageUrl));
+        if (dto.getImageUrl() != null) {
+            String imageUrl = normalizeOptional(dto.getImageUrl());
+            material.setImageUrl(imageUrl);
+            material.setImageHash(computeOptionalImageHash(imageUrl));
+        }
 
         return convertToDto(materialRepository.save(material));
     }

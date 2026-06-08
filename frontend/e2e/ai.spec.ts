@@ -109,8 +109,10 @@ test.describe('AI Gemma 4 panel', () => {
     await ledgerResponse;
 
     await expect(chatPanel.getByText(`어제(${yesterday}) 들어온 재고는 0개입니다.`)).toBeVisible();
-    await expect(chatPanel.getByText('조회 근거 보기')).toBeVisible();
-    await chatPanel.getByText('조회 근거 보기').click();
+    await expect(chatPanel.getByText(new RegExp(`근거: ${yesterday}~${yesterday}`))).toBeVisible();
+    await chatPanel.getByText(new RegExp(`근거: ${yesterday}~${yesterday}`)).click();
     await expect(chatPanel.getByText(`${yesterday}~${yesterday} 입고 0개, 거래 0건`)).toBeVisible();
+    await chatPanel.getByRole('button', { name: /입고 원장 열기/ }).first().click();
+    await expect(page).toHaveURL(new RegExp(`/stock/ledger.*type=IN.*from=${yesterday}.*to=${yesterday}`));
   });
 });

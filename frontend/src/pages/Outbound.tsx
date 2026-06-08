@@ -500,7 +500,7 @@ const Outbound = () => {
             return (
               <article
                 key={transaction.id}
-                className="grid items-center gap-4 px-4 py-4 md:grid-cols-[minmax(0,1.45fr)_112px_112px_132px_264px] md:px-5"
+                className="grid items-center gap-4 px-4 py-4 md:grid-cols-[minmax(0,1fr)_112px_112px_132px] md:px-5 2xl:grid-cols-[minmax(0,1.45fr)_112px_112px_132px_264px]"
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-slate-900">
@@ -526,11 +526,16 @@ const Outbound = () => {
                       : '-'}
                   </p>
                 </div>
-                <div className="rounded-lg bg-slate-50 px-3 py-3 text-center">
+                <div className="min-w-0 rounded-lg bg-slate-50 px-3 py-3 text-center">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">등록자</p>
-                  <p className="mt-1 text-sm font-medium text-slate-700">{transaction.createdByEmail ?? '-'}</p>
+                  <p
+                    className="mt-1 truncate text-sm font-medium text-slate-700"
+                    title={transaction.createdByEmail ?? undefined}
+                  >
+                    {transaction.createdByEmail ?? '-'}
+                  </p>
                 </div>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-2 md:col-span-4 2xl:col-span-1">
                   <button
                     type="button"
                     onClick={() => openEditOutbound(transaction)}
@@ -639,20 +644,15 @@ const Outbound = () => {
                     <button
                       type="button"
                       onClick={() => setShowImagePicker(true)}
-                      className="chat-focus-ring group flex w-full items-center gap-3 rounded-2xl border border-rose-200 bg-gradient-to-br from-rose-50 via-white to-slate-50 p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md"
+                      className="chat-focus-ring flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm transition hover:border-slate-300 hover:bg-slate-50"
                     >
-                      <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-500 text-white shadow-sm shadow-rose-500/20 transition group-hover:bg-rose-600">
-                        <ImagePlus size={20} />
+                      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-500 text-white">
+                        <ImagePlus size={18} />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-bold text-slate-900">사진으로 출고 자재 찾기</span>
-                        <span className="mt-0.5 block text-xs leading-5 text-slate-500">
-                          재고 있는 자재만 사진으로 비교해 썸네일 목록에서 선택합니다.
-                        </span>
                       </span>
-                      <span className="hidden rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-rose-700 ring-1 ring-rose-100 sm:inline-flex">
-                        재고 필터 적용
-                      </span>
+                      <ChevronRight size={16} className="text-slate-400" />
                     </button>
                   </div>
                 </div>

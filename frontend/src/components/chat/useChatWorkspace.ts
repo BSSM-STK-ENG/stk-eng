@@ -60,6 +60,7 @@ const GEMMA_DRAFT: ChatDraft = {
   provider: GEMMA_PREFERENCES.provider,
   model: GEMMA_PREFERENCES.model,
 };
+const DIRECT_ANSWER_FALLBACK_TIMEOUT_MS = 4_000;
 
 function nowIso() {
   return new Date().toISOString();
@@ -96,6 +97,32 @@ function looksLikeMissingDbAnswer(answer: string) {
   return /(DB|데이터|자료|숫자|정보).*(알려주|제공|입력|없|필요)|접근할 수 없|조회할 수 없|확인할 수 없|어떤 재고/i.test(
     answer,
   );
+}
+
+async function generateGemmaAnswerWithInventoryFallback(
+  message: string,
+  inventoryContext: Awaited<ReturnType<typeof buildInventoryChatContext>>,
+) {
+  if (!inventoryContext.directAnswer) {
+    return generateBrowserGemmaResponse(message, inventoryContext.promptContext);
+  }
+
+  const directAnswer = inventoryContext.directAnswer;
+  let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    return await Promise.race([
+      generateBrowserGemmaResponse(message, inventoryContext.promptContext),
+      new Promise<string>((resolve) => {
+        fallbackTimer = setTimeout(() => resolve(directAnswer), DIRECT_ANSWER_FALLBACK_TIMEOUT_MS);
+      }),
+    ]);
+  } catch {
+    return directAnswer;
+  } finally {
+    if (fallbackTimer) {
+      clearTimeout(fallbackTimer);
+    }
+  }
 }
 
 export type ChatWorkspaceState = {
@@ -353,7 +380,7 @@ export function useChatWorkspace(): ChatWorkspaceState {
           return null;
         }
 
-        const browserAnswer = await generateBrowserGemmaResponse(messageText, inventoryContext.promptContext);
+        const browserAnswer = await generateGemmaAnswerWithInventoryFallback(messageText, inventoryContext);
         if (controller.signal.aborted) {
           setMessages((current) => current.filter((item) => item.id !== optimisticAssistantMessage.id));
           setRequestState((current) => ({ ...current, sendingMessage: false }));

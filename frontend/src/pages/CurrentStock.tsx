@@ -270,38 +270,24 @@ const CurrentStock = () => {
         </div>
       )}
 
-      <section className="overflow-hidden rounded-[20px] border border-slate-200 bg-white shadow-sm">
-        <div className="grid gap-0 md:grid-cols-[minmax(0,1fr)_auto]">
-          <div className="relative overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 p-5 text-white md:p-6">
-            <div className="absolute right-0 top-0 h-28 w-28 rounded-full bg-indigo-500/20 blur-2xl" />
-            <div className="relative max-w-2xl">
-              <p className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-indigo-100">
-                <Camera size={13} />
-                이미지 재고 검색
-              </p>
-              <h3 className="mt-3 text-xl font-bold tracking-[-0.02em] text-white">
-                자재명을 몰라도 사진으로 찾으세요.
-              </h3>
-              <p className="mt-2 text-sm leading-6 text-slate-300">
-                보관 중인 부품 사진을 올리면 DB 썸네일과 비교해 유사한 자재를 바로 썸네일 보기로 보여줍니다.
-              </p>
-            </div>
+      <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+              <Camera size={17} />
+            </span>
+            사진 검색
           </div>
-          <div className="flex flex-col justify-center gap-3 border-t border-slate-200 bg-slate-50/70 p-5 md:min-w-[300px] md:border-l md:border-t-0 md:p-6">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => imageInputRef.current?.click()}
               disabled={imageSearchLoading}
-              className="chat-focus-ring inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+              className="chat-focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-slate-900 px-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <Camera size={18} className={imageSearchLoading ? 'animate-pulse' : ''} />
-              {imageSearchLoading ? '이미지 분석 중...' : '사진 올려서 찾기'}
+              <Camera size={16} className={imageSearchLoading ? 'animate-pulse' : ''} />
+              {imageSearchLoading ? '분석 중' : '사진 올리기'}
             </button>
-            <div className="flex flex-wrap gap-2 text-xs font-semibold text-slate-500">
-              <span className="rounded-full bg-white px-2.5 py-1 ring-1 ring-slate-200">유사도순 정렬</span>
-              <span className="rounded-full bg-white px-2.5 py-1 ring-1 ring-slate-200">썸네일 결과</span>
-              <span className="rounded-full bg-white px-2.5 py-1 ring-1 ring-slate-200">현재 재고 함께 표시</span>
-            </div>
             {imageSearchMode && (
               <button
                 type="button"
@@ -309,7 +295,7 @@ const CurrentStock = () => {
                 className="chat-focus-ring inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 transition hover:border-slate-300 hover:text-slate-900"
               >
                 <X size={14} />
-                이미지 검색 결과 닫기
+                결과 닫기
               </button>
             )}
           </div>

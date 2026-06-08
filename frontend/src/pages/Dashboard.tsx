@@ -200,7 +200,6 @@ function TrendLineChart({
       <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
         <div>
           <p className="text-sm font-semibold text-slate-900">최근 7일 입출고 흐름</p>
-          <p className="mt-1 text-xs text-slate-500">날짜별 입고와 출고 수량 변화를 바로 확인합니다.</p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
           <span className="rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 font-semibold text-blue-700">
@@ -225,17 +224,6 @@ function TrendLineChart({
               aria-label="최근 7일 입출고 흐름 그래프"
               onMouseLeave={() => setHoveredIndex(null)}
             >
-              <defs>
-                <linearGradient id="dashboard-inbound-fill" x1="0" x2="0" y1="0" y2="1">
-                  <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.18" />
-                  <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.02" />
-                </linearGradient>
-                <linearGradient id="dashboard-outbound-fill" x1="0" x2="0" y1="0" y2="1">
-                  <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.18" />
-                  <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.02" />
-                </linearGradient>
-              </defs>
-
               <rect x="20" y="16" width={chartWidth - 40} height={chartHeight - 44} rx="16" fill="#f8fafc" />
 
               {guideValues.map((ratio) => {
@@ -250,8 +238,8 @@ function TrendLineChart({
                 );
               })}
 
-              <polygon fill="url(#dashboard-inbound-fill)" points={toAreaString(inboundPoints, chartHeight)} />
-              <polygon fill="url(#dashboard-outbound-fill)" points={toAreaString(outboundPoints, chartHeight)} />
+              <polygon fill="#3b82f6" fillOpacity="0.08" points={toAreaString(inboundPoints, chartHeight)} />
+              <polygon fill="#f59e0b" fillOpacity="0.08" points={toAreaString(outboundPoints, chartHeight)} />
 
               <polyline
                 fill="none"
@@ -511,7 +499,6 @@ const Dashboard = () => {
           <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
             <div>
               <p className="text-sm font-semibold text-slate-900">월별 정산 금액</p>
-              <p className="mt-1 text-xs text-slate-500">최근 마감월 기준으로 매출, 매입, 마진을 빠르게 확인합니다.</p>
             </div>
             <span className="text-xs text-slate-500">
               최근 {(summary?.recentClosings?.length ?? 0).toLocaleString()}개월

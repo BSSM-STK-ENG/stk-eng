@@ -158,7 +158,7 @@ describe('ChatPanel', () => {
       <ChatPanel mobileOpen={false} onCloseMobile={vi.fn()} collapsed={false} onToggleCollapse={vi.fn()} width={400} />,
     );
 
-    expect(screen.getAllByText('조회 근거 보기').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/근거:/).length).toBeGreaterThan(0);
     expect(screen.queryByText('동기화')).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });

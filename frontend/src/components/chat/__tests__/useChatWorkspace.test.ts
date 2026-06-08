@@ -121,6 +121,83 @@ describe('useChatWorkspace', () => {
     expect(result.current.messages.at(-1)?.toolTrace?.[0]?.title).toBe('어제 입고 조회');
   });
 
+  it('falls back to the direct inventory answer when browser Gemma is unavailable', async () => {
+    inventoryContextMocks.buildInventoryChatContext.mockResolvedValueOnce({
+      promptContext: '[DB_CONTEXT]\n직접답: 어제(2026-05-11) 들어온 재고는 0개입니다.\n[/DB_CONTEXT]',
+      directAnswer: '어제(2026-05-11) 들어온 재고는 0개입니다.',
+      toolTrace: [
+        {
+          kind: 'inventory',
+          title: '어제 입고 조회',
+          summary: '2026-05-11~2026-05-11 입고 0개, 거래 0건',
+          sourceViews: ['GET /inventory/ledger?type=IN&from=2026-05-11&to=2026-05-11&size=100'],
+          rowCount: 0,
+          durationMs: 12,
+        },
+      ],
+    });
+    browserGemmaMocks.generateBrowserGemmaResponse.mockRejectedValueOnce(new Error('WebGPU unavailable'));
+    const { result } = renderHook(() => useChatWorkspace());
+
+    await waitFor(() => {
+      expect(result.current.requestState.bootstrapping).toBe(false);
+    });
+
+    act(() => {
+      result.current.setComposerValue('어제 들어온 재고가 몇 개야?');
+    });
+    await act(async () => {
+      await result.current.sendMessage();
+    });
+
+    expect(result.current.messages.at(-1)?.content).toBe('어제(2026-05-11) 들어온 재고는 0개입니다.');
+    expect(result.current.messages.at(-1)?.status).toBe('sent');
+    expect(result.current.messages.at(-1)?.toolTrace?.[0]?.title).toBe('어제 입고 조회');
+    expect(result.current.requestState.error).toBeNull();
+  });
+
+  it('falls back to the direct inventory answer when browser Gemma hangs', async () => {
+    inventoryContextMocks.buildInventoryChatContext.mockResolvedValueOnce({
+      promptContext: '[DB_CONTEXT]\n직접답: 어제(2026-05-11) 들어온 재고는 0개입니다.\n[/DB_CONTEXT]',
+      directAnswer: '어제(2026-05-11) 들어온 재고는 0개입니다.',
+      toolTrace: [
+        {
+          kind: 'inventory',
+          title: '어제 입고 조회',
+          summary: '2026-05-11~2026-05-11 입고 0개, 거래 0건',
+          sourceViews: ['GET /inventory/ledger?type=IN&from=2026-05-11&to=2026-05-11&size=100'],
+          rowCount: 0,
+          durationMs: 12,
+        },
+      ],
+    });
+    browserGemmaMocks.generateBrowserGemmaResponse.mockReturnValueOnce(new Promise(() => {}));
+    const { result } = renderHook(() => useChatWorkspace());
+
+    await waitFor(() => {
+      expect(result.current.requestState.bootstrapping).toBe(false);
+    });
+
+    vi.useFakeTimers();
+    try {
+      act(() => {
+        result.current.setComposerValue('어제 들어온 재고가 몇 개야?');
+      });
+      await act(async () => {
+        const sendPromise = result.current.sendMessage();
+        await vi.advanceTimersByTimeAsync(4_001);
+        await sendPromise;
+      });
+
+      expect(result.current.messages.at(-1)?.content).toBe('어제(2026-05-11) 들어온 재고는 0개입니다.');
+      expect(result.current.messages.at(-1)?.status).toBe('sent');
+      expect(result.current.requestState.sendingMessage).toBe(false);
+      expect(result.current.requestState.error).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the browser runtime session until conversation reset', async () => {
     const { result } = renderHook(() => useChatWorkspace());
 

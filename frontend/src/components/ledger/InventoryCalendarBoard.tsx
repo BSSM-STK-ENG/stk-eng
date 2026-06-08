@@ -328,7 +328,7 @@ function SelectedDayDetailBody({
           selectedTransactions.map((transaction) => (
             <article
               key={transaction.id}
-              className="rounded-[22px] border border-slate-100 bg-[linear-gradient(180deg,rgba(248,250,252,0.86),rgba(255,255,255,0.98))] p-4 shadow-[0_14px_30px_rgba(15,23,42,0.05)]"
+              className="rounded-[22px] border border-slate-100 bg-white p-4 shadow-[0_14px_30px_rgba(15,23,42,0.05)]"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -372,7 +372,12 @@ function SelectedDayDetailBody({
                   </span>
                 )}
                 {transaction.createdByEmail && (
-                  <span className="rounded-full bg-slate-100 px-2.5 py-1">등록 {transaction.createdByEmail}</span>
+                  <span
+                    className="inline-flex min-w-0 max-w-full rounded-full bg-slate-100 px-2.5 py-1"
+                    title={transaction.createdByEmail}
+                  >
+                    <span className="truncate">등록 {transaction.createdByEmail}</span>
+                  </span>
                 )}
                 {transaction.reference && (
                   <span className="rounded-full bg-slate-100 px-2.5 py-1">참조 {transaction.reference}</span>
@@ -655,9 +660,6 @@ const InventoryCalendarBoard = ({
                 </span>
               )}
             </div>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-              거래가 있는 날짜를 먼저 빠르게 고르고, 선택일 상세는 필요한 순간에만 열리도록 흐름을 가볍게 바꿨습니다.
-            </p>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -788,7 +790,6 @@ const InventoryCalendarBoard = ({
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-400">Month Navigator</p>
                 <h4 className="mt-1.5 text-[26px] font-black tracking-tight text-slate-900">{currentMonthLabel}</h4>
-                <p className="mt-1 text-sm text-slate-500">거래가 있는 날짜만 강하게 드러나도록 표시합니다.</p>
               </div>
               <div className="flex flex-wrap gap-2 text-xs font-semibold text-slate-500">
                 <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5">
@@ -970,7 +971,7 @@ const InventoryCalendarBoard = ({
               if (event.target === event.currentTarget) setDetailDrawerOpen(false);
             }}
           >
-            <div className="absolute inset-x-0 bottom-0 mx-auto max-h-[88vh] w-full max-w-3xl overflow-hidden rounded-t-[32px] border border-white/70 bg-[linear-gradient(180deg,rgba(244,248,255,0.98),rgba(255,255,255,0.98))] shadow-[0_-20px_60px_rgba(15,23,42,0.24)]">
+            <div className="absolute inset-x-0 bottom-0 mx-auto max-h-[88vh] w-full max-w-3xl overflow-hidden rounded-t-[32px] border border-white/70 bg-white shadow-[0_-20px_60px_rgba(15,23,42,0.24)]">
               <div className="max-h-[88vh] overflow-y-auto p-4 sm:p-5">
                 <SelectedDayDetailBody
                   selectedDate={selectedDate}

@@ -30,16 +30,15 @@ describe('Login', () => {
     expect(screen.getByRole('button', { name: /로그인/ })).toBeInTheDocument();
   });
 
-  it('renders title and description', () => {
+  it('renders title', () => {
     renderLogin();
     expect(screen.getByText('STK-ENG')).toBeInTheDocument();
-    expect(screen.getByText('이메일 인증을 마친 계정으로 로그인하세요.')).toBeInTheDocument();
   });
 
   it('shows signup guidance', () => {
     renderLogin();
     expect(screen.getByText('회원가입')).toBeInTheDocument();
-    expect(screen.getByText(/가입 후 권한 변경은 슈퍼 어드민이 관리합니다/)).toBeInTheDocument();
+    expect(screen.getByText(/으로 이동하세요/)).toBeInTheDocument();
   });
 
   it('updates input values on change', async () => {

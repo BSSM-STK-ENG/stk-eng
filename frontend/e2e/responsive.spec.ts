@@ -7,8 +7,13 @@ test.describe('Responsive layout', () => {
 
     await expect(page.locator('header button').first()).toBeVisible();
     await page.locator('header button').first().click();
-    await expect(page.getByRole('link', { name: '재고 대시보드' })).toBeVisible();
-    await expect(page.getByRole('link', { name: '현재 재고' })).toBeVisible();
+    const dashboardLink = page.getByRole('link', { name: '재고 대시보드' });
+    const currentStockLink = page.getByRole('link', { name: '현재 재고' });
+
+    await expect(dashboardLink).toBeVisible();
+    await expect(currentStockLink).toBeVisible();
+    await expect(dashboardLink).toBeInViewport();
+    await expect(currentStockLink).toBeInViewport();
   });
 
   test('mobile ledger keeps core content visible', async ({ page }) => {

@@ -44,7 +44,7 @@ function getAccentClasses(accent: Accent) {
   switch (accent) {
     case 'rose':
       return {
-        shell: 'border-rose-100 bg-[linear-gradient(145deg,rgba(255,255,255,0.96)_0%,rgba(255,243,245,0.98)_100%)]',
+        shell: 'border-rose-100 bg-white',
         badge: 'border-rose-100 bg-rose-50 text-rose-700',
         primaryAction: 'bg-rose-500 text-white hover:bg-rose-600',
         primaryChip: 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100',
@@ -53,7 +53,7 @@ function getAccentClasses(accent: Accent) {
       };
     case 'slate':
       return {
-        shell: 'border-slate-200 bg-[linear-gradient(145deg,rgba(255,255,255,0.96)_0%,rgba(248,250,252,0.98)_100%)]',
+        shell: 'border-slate-200 bg-white',
         badge: 'border-slate-200 bg-slate-100 text-slate-700',
         primaryAction: 'bg-slate-900 text-white hover:bg-slate-800',
         primaryChip: 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50',
@@ -62,7 +62,7 @@ function getAccentClasses(accent: Accent) {
       };
     default:
       return {
-        shell: 'border-blue-100 bg-[linear-gradient(145deg,rgba(255,255,255,0.96)_0%,rgba(240,247,255,0.98)_100%)]',
+        shell: 'border-blue-100 bg-white',
         badge: 'border-blue-100 bg-blue-50 text-blue-700',
         primaryAction: 'bg-blue-600 text-white hover:bg-blue-700',
         primaryChip: 'border-blue-100 bg-white text-slate-700 hover:border-blue-200 hover:bg-blue-50',

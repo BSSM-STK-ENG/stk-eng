@@ -182,7 +182,10 @@ const History = () => {
                     <td className="px-3 md:px-5 py-3 whitespace-nowrap text-right text-sm font-semibold text-slate-600">
                       {t.totalAmount != null ? `₩${Math.round(t.totalAmount).toLocaleString()}` : '-'}
                     </td>
-                    <td className="px-3 md:px-5 py-3 whitespace-nowrap text-xs text-slate-400 hidden lg:table-cell">
+                    <td
+                      className="hidden max-w-[180px] truncate px-3 py-3 text-xs text-slate-400 md:px-5 lg:table-cell"
+                      title={createdByEmail || 'System'}
+                    >
                       {createdByEmail || 'System'}
                     </td>
                   </tr>
