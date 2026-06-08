@@ -1,5 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Camera, Check, ChevronLeft, ChevronRight, Download, Grid, List, PencilLine, RefreshCw, X } from 'lucide-react';
+import {
+  Camera,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Grid,
+  Image as ImageIcon,
+  List,
+  PencilLine,
+  RefreshCw,
+  X,
+} from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
@@ -21,6 +33,73 @@ function resolveScope(raw: string | null): StockFocusScope {
   return 'AVAILABLE';
 }
 
+function MaterialImagePreviewModal({ material, onClose }: { material: MaterialDto | null; onClose: () => void }) {
+  if (!material) {
+    return null;
+  }
+
+  const currentStock = material.currentStockQty ?? 0;
+  const safeStock = material.safeStockQty ?? 0;
+
+  return (
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/55 p-4">
+      <button type="button" className="absolute inset-0" aria-label="사진 모달 닫기" onClick={onClose} />
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${material.materialName} 사진`}
+        className="relative z-[1001] grid w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_28px_90px_rgba(15,23,42,0.24)] md:grid-cols-[minmax(0,1fr)_260px]"
+      >
+        <div className="flex min-h-[280px] items-center justify-center bg-slate-100 md:min-h-[460px]">
+          {material.imageUrl ? (
+            <img
+              src={material.imageUrl}
+              alt={material.materialName}
+              className="h-full max-h-[72vh] w-full object-contain"
+            />
+          ) : (
+            <div className="flex flex-col items-center gap-2 text-slate-400">
+              <ImageIcon size={42} />
+              <span className="text-sm font-semibold">이미지 없음</span>
+            </div>
+          )}
+        </div>
+        <aside className="flex flex-col gap-4 border-t border-slate-200 p-5 md:border-l md:border-t-0">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-400">{material.materialCode}</p>
+              <h3 className="mt-1 break-keep text-lg font-bold leading-snug text-slate-900">{material.materialName}</h3>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="chat-focus-ring inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50"
+              aria-label="사진 닫기"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <dl className="grid gap-2 text-sm">
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+              <dt className="font-semibold text-slate-500">현재재고</dt>
+              <dd className="font-bold text-slate-900">{currentStock.toLocaleString()}개</dd>
+            </div>
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+              <dt className="font-semibold text-slate-500">안전재고</dt>
+              <dd className="font-bold text-slate-900">{safeStock.toLocaleString()}개</dd>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+              <dt className="font-semibold text-slate-500">위치</dt>
+              <dd className="mt-1 break-keep font-bold text-slate-900">{formatLocation(material.location)}</dd>
+            </div>
+          </dl>
+        </aside>
+      </section>
+    </div>
+  );
+}
+
 const CurrentStock = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
@@ -35,6 +114,7 @@ const CurrentStock = () => {
   const [imageSearchMode, setImageSearchMode] = useState(false);
   const [imageSearchResults, setImageSearchResults] = useState<ImageSearchResult[]>([]);
   const [imageSearchLoading, setImageSearchLoading] = useState(false);
+  const [previewMaterial, setPreviewMaterial] = useState<MaterialDto | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
   const { data: materialsData = [], isLoading: loading } = useMaterials();
@@ -382,7 +462,12 @@ const CurrentStock = () => {
                         {result.similarity}%
                       </span>
                     )}
-                    <div className="w-full aspect-square rounded-lg overflow-hidden bg-slate-100 flex items-center justify-center">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMaterial(material)}
+                      className="chat-focus-ring flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-slate-100"
+                      aria-label={`${material.materialName} 사진 보기`}
+                    >
                       {material.imageUrl ? (
                         <img
                           src={material.imageUrl}
@@ -411,7 +496,7 @@ const CurrentStock = () => {
                           <span className="text-[9px] font-medium">이미지 없음</span>
                         </div>
                       )}
-                    </div>
+                    </button>
                     <div className="w-full text-center">
                       <p className="text-xs font-bold text-slate-800 truncate">{material.materialName}</p>
                       <p className="text-[10px] text-slate-400 truncate">{material.materialCode}</p>
@@ -471,14 +556,24 @@ const CurrentStock = () => {
                         </div>
                       </td>
                       <td className="whitespace-nowrap px-4 py-4 text-right md:px-6">
-                        <p
-                          className={`text-base font-bold ${
-                            currentStock <= 0 ? 'text-slate-400' : isLow ? 'text-amber-600' : 'text-slate-900'
-                          }`}
+                        <button
+                          type="button"
+                          onClick={() => setPreviewMaterial(material)}
+                          className="chat-focus-ring ml-auto inline-flex min-w-[88px] flex-col items-end rounded-xl border border-transparent px-2.5 py-1.5 transition hover:border-slate-200 hover:bg-slate-50"
+                          aria-label={`${material.materialName} 사진 보기`}
                         >
-                          {currentStock.toLocaleString()}
-                        </p>
-                        {statusLabel && <p className="mt-1 text-[11px] font-medium text-slate-400">{statusLabel}</p>}
+                          <span
+                            className={`text-base font-bold ${
+                              currentStock <= 0 ? 'text-slate-400' : isLow ? 'text-amber-600' : 'text-slate-900'
+                            }`}
+                          >
+                            {currentStock.toLocaleString()}
+                          </span>
+                          <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
+                            <ImageIcon size={11} />
+                            {statusLabel || '사진'}
+                          </span>
+                        </button>
                       </td>
                       <td className="px-4 py-4 text-sm text-slate-600 md:px-6">
                         {editingLocationCode === material.materialCode ? (
@@ -592,6 +687,7 @@ const CurrentStock = () => {
           </div>
         )}
       </section>
+      <MaterialImagePreviewModal material={previewMaterial} onClose={() => setPreviewMaterial(null)} />
     </div>
   );
 };

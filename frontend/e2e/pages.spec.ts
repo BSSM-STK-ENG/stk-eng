@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
 
 test.describe('Core pages', () => {
   test('dashboard renders key sections', async ({ page }) => {
@@ -21,6 +23,44 @@ test.describe('Core pages', () => {
     await expect(page.getByRole('textbox', { name: '자재명, 자재코드, 위치, 설명 검색' })).toBeVisible();
     await expect(page.getByRole('columnheader', { name: '자재코드' })).toBeVisible();
     await expect(page.getByRole('button', { name: /재고 없음/ })).toBeVisible();
+  });
+
+  test('current stock photo modal and image search work from real material images', async ({ page }, testInfo) => {
+    await page.goto('/stock/current?scope=ALL');
+
+    const targetMaterial = await page.evaluate(async () => {
+      const token = localStorage.getItem('token');
+      const response = await fetch('/api/materials', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const materials = (await response.json()) as Array<{
+        materialCode: string;
+        materialName: string;
+        imageUrl?: string | null;
+      }>;
+      return materials.find((material) => material.imageUrl?.includes('base64,')) ?? null;
+    });
+
+    if (!targetMaterial) {
+      throw new Error('No material image is available for the image-search E2E flow.');
+    }
+
+    await page.goto(`/stock/current?scope=ALL&q=${encodeURIComponent(targetMaterial.materialCode)}`);
+    await page.getByRole('button', { name: `${targetMaterial.materialName} 사진 보기` }).first().click();
+    const photoDialog = page.getByRole('dialog', { name: `${targetMaterial.materialName} 사진` });
+    await expect(photoDialog).toBeVisible();
+    await photoDialog.getByRole('button', { name: '사진 닫기' }).click();
+
+    expect(targetMaterial.imageUrl).toContain('base64,');
+
+    const imagePath = path.join(testInfo.outputDir, 'material-search.png');
+    fs.mkdirSync(testInfo.outputDir, { recursive: true });
+    fs.writeFileSync(imagePath, Buffer.from(targetMaterial.imageUrl!.split(',')[1] ?? '', 'base64'));
+    await page.locator('input[type="file"]').setInputFiles(imagePath);
+
+    await expect(page.getByText(/이미지 유사도 검색/)).toBeVisible();
+    await expect(page.getByText('100%').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: `${targetMaterial.materialName} 사진 보기` }).first()).toBeVisible();
   });
 
   test('ledger page renders list and filters', async ({ page }) => {
