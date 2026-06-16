@@ -33,7 +33,8 @@ type DayMetric = {
 };
 
 function formatCompactDateLabel(dayKey: string) {
-  return new Intl.DateTimeFormat('ko-KR', { month: 'numeric', day: 'numeric' }).format(new Date(`${dayKey}T00:00:00`));
+  const date = new Date(`${dayKey}T00:00:00`);
+  return `${date.getMonth() + 1}/${date.getDate()}`;
 }
 
 function formatQty(value: number) {
@@ -120,21 +121,25 @@ function MetricCard({
   return <article className={`rounded-2xl border p-4 shadow-sm ${toneClasses.card}`}>{content}</article>;
 }
 
-function buildLinePoints(values: number[], width: number, height: number) {
-  const paddingX = 20;
-  const paddingTop = 16;
-  const paddingBottom = 28;
+type ChartBounds = {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+};
+
+function buildLinePoints(values: number[], bounds: ChartBounds) {
   const maxValue = Math.max(1, ...values);
-  const drawableWidth = width - paddingX * 2;
-  const drawableHeight = height - paddingTop - paddingBottom;
+  const drawableWidth = bounds.right - bounds.left;
+  const drawableHeight = bounds.bottom - bounds.top;
   const stepX = values.length > 1 ? drawableWidth / (values.length - 1) : drawableWidth;
 
   return values.map((value, index) => {
-    const x = paddingX + stepX * index;
-    const y = paddingTop + drawableHeight - (value / maxValue) * drawableHeight;
+    const x = bounds.left + stepX * index;
+    const y = bounds.top + drawableHeight - (value / maxValue) * drawableHeight;
     return {
       x,
-      y: Number.isFinite(y) ? y : paddingTop + drawableHeight,
+      y: Number.isFinite(y) ? y : bounds.bottom,
     };
   });
 }
@@ -148,12 +153,11 @@ function toPointString(points: Array<{ x: number; y: number }>) {
     .join(' ');
 }
 
-function toAreaString(points: Array<{ x: number; y: number }>, height: number) {
+function toAreaString(points: Array<{ x: number; y: number }>, baseline: number) {
   if (points.length === 0) {
     return '';
   }
 
-  const baseline = height - 28;
   return `${points[0]!.x},${baseline} ${toPointString(points)} ${points[points.length - 1]!.x},${baseline}`;
 }
 
@@ -167,18 +171,22 @@ function TrendLineChart({
   outboundTotal: number;
 }) {
   const chartWidth = 720;
-  const chartHeight = 240;
+  const chartHeight = 270;
+  const chartBounds: ChartBounds = {
+    left: 48,
+    right: chartWidth - 20,
+    top: 22,
+    bottom: chartHeight - 46,
+  };
   const values = days.flatMap((day) => [day.inboundQty, day.outboundQty]);
   const maxValue = Math.max(1, ...values);
   const inboundPoints = buildLinePoints(
     days.map((day) => day.inboundQty),
-    chartWidth,
-    chartHeight,
+    chartBounds,
   );
   const outboundPoints = buildLinePoints(
     days.map((day) => day.outboundQty),
-    chartWidth,
-    chartHeight,
+    chartBounds,
   );
   const activeDays = days.filter((day) => day.count > 0).length;
   const guideValues = [0, 0.33, 0.66, 1];
@@ -187,21 +195,22 @@ function TrendLineChart({
   const activeDay = activeIndex !== null ? (days[activeIndex] ?? null) : null;
   const activeInboundPoint = activeIndex !== null ? (inboundPoints[activeIndex] ?? null) : null;
   const activeOutboundPoint = activeIndex !== null ? (outboundPoints[activeIndex] ?? null) : null;
-  const hoverStepWidth = days.length > 1 ? inboundPoints[1]!.x - inboundPoints[0]!.x : chartWidth - 40;
+  const hoverStepWidth =
+    days.length > 1 ? inboundPoints[1]!.x - inboundPoints[0]!.x : chartBounds.right - chartBounds.left;
   const tooltipWidth = 176;
   const tooltipX =
     activeInboundPoint !== null
-      ? Math.min(Math.max(activeInboundPoint.x - tooltipWidth / 2, 24), chartWidth - tooltipWidth - 24)
-      : 24;
+      ? Math.min(Math.max(activeInboundPoint.x - tooltipWidth / 2, chartBounds.left), chartWidth - tooltipWidth - 20)
+      : chartBounds.left;
   const tooltipY = 24;
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-        <div>
-          <p className="text-sm font-semibold text-slate-900">최근 7일 입출고 흐름</p>
+      <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="shrink-0">
+          <p className="whitespace-nowrap text-sm font-semibold text-slate-900">최근 7일 입출고 흐름</p>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
+        <div className="flex flex-wrap items-center justify-start gap-2 text-xs sm:justify-end">
           <span className="rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 font-semibold text-blue-700">
             7일 입고 {formatQty(inboundTotal)}
           </span>
@@ -214,133 +223,165 @@ function TrendLineChart({
         </div>
       </div>
 
-      <div className="p-5">
-        <div className="overflow-x-auto">
-          <div className="min-w-[560px]">
-            <svg
-              viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-              className="h-64 w-full"
-              role="img"
-              aria-label="최근 7일 입출고 흐름 그래프"
-              onMouseLeave={() => setHoveredIndex(null)}
-            >
-              <rect x="20" y="16" width={chartWidth - 40} height={chartHeight - 44} rx="16" fill="#f8fafc" />
+      <div className="p-4 sm:p-5">
+        <div className="h-[260px] w-full overflow-hidden sm:h-[300px]">
+          <svg
+            viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+            className="block h-full w-full"
+            role="img"
+            aria-label="최근 7일 입출고 흐름 그래프"
+            onMouseLeave={() => setHoveredIndex(null)}
+            preserveAspectRatio="xMidYMid meet"
+          >
+            <rect
+              x={chartBounds.left}
+              y={chartBounds.top}
+              width={chartBounds.right - chartBounds.left}
+              height={chartBounds.bottom - chartBounds.top}
+              rx="14"
+              fill="#f8fafc"
+            />
 
-              {guideValues.map((ratio) => {
-                const y = 16 + (chartHeight - 44) * (1 - ratio);
-                return (
-                  <g key={ratio}>
-                    <line x1="20" y1={y} x2={chartWidth - 20} y2={y} stroke="#e2e8f0" strokeDasharray="4 4" />
-                    <text x="0" y={y + 4} fill="#94a3b8" fontSize="11">
-                      {Math.round(maxValue * ratio).toLocaleString()}
-                    </text>
-                  </g>
-                );
-              })}
-
-              <polygon fill="#3b82f6" fillOpacity="0.08" points={toAreaString(inboundPoints, chartHeight)} />
-              <polygon fill="#f59e0b" fillOpacity="0.08" points={toAreaString(outboundPoints, chartHeight)} />
-
-              <polyline
-                fill="none"
-                stroke="#3b82f6"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                points={toPointString(inboundPoints)}
-              />
-              <polyline
-                fill="none"
-                stroke="#f59e0b"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                points={toPointString(outboundPoints)}
-              />
-
-              {activeDay && activeInboundPoint && activeOutboundPoint ? (
-                <g>
+            {guideValues.map((ratio) => {
+              const y = chartBounds.top + (chartBounds.bottom - chartBounds.top) * (1 - ratio);
+              return (
+                <g key={ratio}>
                   <line
-                    x1={activeInboundPoint.x}
-                    y1="16"
-                    x2={activeInboundPoint.x}
-                    y2={chartHeight - 28}
-                    stroke="#cbd5e1"
+                    x1={chartBounds.left}
+                    y1={y}
+                    x2={chartBounds.right}
+                    y2={y}
+                    stroke="#e2e8f0"
                     strokeDasharray="4 4"
                   />
-                  <rect
-                    x={tooltipX}
-                    y={tooltipY}
-                    width={tooltipWidth}
-                    height="74"
-                    rx="16"
-                    fill="#ffffff"
-                    stroke="#cbd5e1"
-                    strokeWidth="1"
-                  />
-                  <text x={tooltipX + 16} y={tooltipY + 22} fill="#0f172a" fontSize="12" fontWeight="700">
-                    {activeDay.label}
-                  </text>
-                  <text x={tooltipX + 16} y={tooltipY + 42} fill="#2563eb" fontSize="12" fontWeight="600">
-                    입고 {activeDay.inboundQty.toLocaleString()} EA
-                  </text>
-                  <text x={tooltipX + 16} y={tooltipY + 60} fill="#d97706" fontSize="12" fontWeight="600">
-                    출고 {activeDay.outboundQty.toLocaleString()} EA
+                  <text x={chartBounds.left - 8} y={y + 4} textAnchor="end" fill="#94a3b8" fontSize="11">
+                    {Math.round(maxValue * ratio).toLocaleString()}
                   </text>
                 </g>
-              ) : null}
+              );
+            })}
 
-              {days.map((day, index) => {
-                const inboundPoint = inboundPoints[index]!;
-                const outboundPoint = outboundPoints[index]!;
-                const segmentStart = index === 0 ? 20 : Math.max(20, inboundPoint.x - hoverStepWidth / 2);
-                const segmentEnd =
-                  index === days.length - 1
-                    ? chartWidth - 20
-                    : Math.min(chartWidth - 20, inboundPoint.x + hoverStepWidth / 2);
+            <line
+              x1={chartBounds.left}
+              y1={chartBounds.bottom}
+              x2={chartBounds.right}
+              y2={chartBounds.bottom}
+              stroke="#cbd5e1"
+            />
 
-                return (
-                  <g key={day.key}>
-                    {/* biome-ignore lint/a11y/noStaticElementInteractions: SVG chart hit area needs pointer and focus events for tooltip discovery. */}
-                    <rect
-                      x={segmentStart}
-                      y="16"
-                      width={segmentEnd - segmentStart}
-                      height={chartHeight - 44}
-                      fill="transparent"
-                      tabIndex={0}
-                      aria-label={`${day.label} 입고 ${day.inboundQty.toLocaleString()}개, 출고 ${day.outboundQty.toLocaleString()}개`}
-                      onMouseEnter={() => setHoveredIndex(index)}
-                      onFocus={() => setHoveredIndex(index)}
-                      onBlur={() => setHoveredIndex((current) => (current === index ? null : current))}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault();
-                          setHoveredIndex(index);
-                        }
-                      }}
-                    />
-                    <circle
-                      cx={inboundPoint.x}
-                      cy={inboundPoint.y}
-                      r={activeIndex === index ? '6' : '4.5'}
-                      fill="#3b82f6"
-                      stroke="#ffffff"
-                      strokeWidth="2"
-                    />
-                    <circle
-                      cx={outboundPoint.x}
-                      cy={outboundPoint.y}
-                      r={activeIndex === index ? '6' : '4.5'}
-                      fill="#f59e0b"
-                      stroke="#ffffff"
-                      strokeWidth="2"
-                    />
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
+            <polygon fill="#3b82f6" fillOpacity="0.08" points={toAreaString(inboundPoints, chartBounds.bottom)} />
+            <polygon fill="#f59e0b" fillOpacity="0.08" points={toAreaString(outboundPoints, chartBounds.bottom)} />
+
+            <polyline
+              fill="none"
+              stroke="#3b82f6"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              points={toPointString(inboundPoints)}
+            />
+            <polyline
+              fill="none"
+              stroke="#f59e0b"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              points={toPointString(outboundPoints)}
+            />
+
+            {activeDay && activeInboundPoint && activeOutboundPoint ? (
+              <g>
+                <line
+                  x1={activeInboundPoint.x}
+                  y1={chartBounds.top}
+                  x2={activeInboundPoint.x}
+                  y2={chartBounds.bottom}
+                  stroke="#cbd5e1"
+                  strokeDasharray="4 4"
+                />
+                <rect
+                  x={tooltipX}
+                  y={tooltipY}
+                  width={tooltipWidth}
+                  height="74"
+                  rx="16"
+                  fill="#ffffff"
+                  stroke="#cbd5e1"
+                  strokeWidth="1"
+                />
+                <text x={tooltipX + 16} y={tooltipY + 22} fill="#0f172a" fontSize="12" fontWeight="700">
+                  {activeDay.label}
+                </text>
+                <text x={tooltipX + 16} y={tooltipY + 42} fill="#2563eb" fontSize="12" fontWeight="600">
+                  입고 {activeDay.inboundQty.toLocaleString()} EA
+                </text>
+                <text x={tooltipX + 16} y={tooltipY + 60} fill="#d97706" fontSize="12" fontWeight="600">
+                  출고 {activeDay.outboundQty.toLocaleString()} EA
+                </text>
+              </g>
+            ) : null}
+
+            {days.map((day, index) => {
+              const inboundPoint = inboundPoints[index]!;
+              const outboundPoint = outboundPoints[index]!;
+              const segmentStart =
+                index === 0 ? chartBounds.left : Math.max(chartBounds.left, inboundPoint.x - hoverStepWidth / 2);
+              const segmentEnd =
+                index === days.length - 1
+                  ? chartBounds.right
+                  : Math.min(chartBounds.right, inboundPoint.x + hoverStepWidth / 2);
+
+              return (
+                <g key={day.key}>
+                  {/* biome-ignore lint/a11y/noStaticElementInteractions: SVG chart hit area needs pointer and focus events for tooltip discovery. */}
+                  <rect
+                    x={segmentStart}
+                    y={chartBounds.top}
+                    width={segmentEnd - segmentStart}
+                    height={chartBounds.bottom - chartBounds.top}
+                    fill="transparent"
+                    tabIndex={0}
+                    aria-label={`${day.label} 입고 ${day.inboundQty.toLocaleString()}개, 출고 ${day.outboundQty.toLocaleString()}개`}
+                    onMouseEnter={() => setHoveredIndex(index)}
+                    onFocus={() => setHoveredIndex(index)}
+                    onBlur={() => setHoveredIndex((current) => (current === index ? null : current))}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        setHoveredIndex(index);
+                      }
+                    }}
+                  />
+                  <circle
+                    cx={inboundPoint.x}
+                    cy={inboundPoint.y}
+                    r={activeIndex === index ? '6' : '4.5'}
+                    fill="#3b82f6"
+                    stroke="#ffffff"
+                    strokeWidth="2"
+                  />
+                  <circle
+                    cx={outboundPoint.x}
+                    cy={outboundPoint.y}
+                    r={activeIndex === index ? '6' : '4.5'}
+                    fill="#f59e0b"
+                    stroke="#ffffff"
+                    strokeWidth="2"
+                  />
+                  <text
+                    x={inboundPoint.x}
+                    y={chartHeight - 18}
+                    textAnchor="middle"
+                    fill="#64748b"
+                    fontSize="11"
+                    fontWeight="600"
+                  >
+                    {day.label}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
         </div>
       </div>
     </div>
@@ -548,7 +589,7 @@ const Dashboard = () => {
         </section>
       )}
 
-      <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <section className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <TrendLineChart days={recentWeekDays} inboundTotal={weekInboundQty} outboundTotal={weekOutboundQty} />
 
         <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">

@@ -50,15 +50,35 @@ describe('CurrentStock', () => {
     } as ReturnType<typeof useMaterials>);
   });
 
-  it('opens the material photo modal from the stock quantity cell', async () => {
+  it('opens the material photo modal when clicking a table list item', async () => {
     const user = userEvent.setup();
     renderCurrentStock();
 
-    await user.click(screen.getByRole('button', { name: 'Hex Bolt 사진 보기' }));
+    await user.click(screen.getByRole('button', { name: 'Hex Bolt 목록에서 사진 보기' }));
 
     expect(screen.getByRole('dialog', { name: 'Hex Bolt 사진' })).toBeInTheDocument();
     expect(screen.getByAltText('Hex Bolt')).toHaveAttribute('src', 'https://example.com/bolt.png');
     expect(screen.getByText('현재재고')).toBeInTheDocument();
     expect(screen.getByText('12개')).toBeInTheDocument();
+  });
+
+  it('does not open the photo modal when clicking the location edit action', async () => {
+    const user = userEvent.setup();
+    renderCurrentStock();
+
+    await user.click(screen.getByRole('button', { name: '위치 수정' }));
+
+    expect(screen.queryByRole('dialog', { name: 'Hex Bolt 사진' })).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('위치를 입력하세요')).toBeInTheDocument();
+  });
+
+  it('opens the material photo modal when clicking a grid list item', async () => {
+    const user = userEvent.setup();
+    renderCurrentStock();
+
+    await user.click(screen.getByRole('button', { name: '썸네일' }));
+    await user.click(screen.getByRole('button', { name: 'Hex Bolt 목록에서 사진 보기' }));
+
+    expect(screen.getByRole('dialog', { name: 'Hex Bolt 사진' })).toBeInTheDocument();
   });
 });

@@ -76,11 +76,13 @@ const STORAGE_KEYS = {
 };
 
 const CHAT_WIDTH_BOUNDS = {
-  min: 340,
-  max: 520,
+  min: 320,
+  max: 480,
 };
 
 const CHAT_COLLAPSED_WIDTH = 64;
+
+const clampChatWidth = (width: number) => Math.min(CHAT_WIDTH_BOUNDS.max, Math.max(CHAT_WIDTH_BOUNDS.min, width));
 
 const MainLayout = () => {
   const navigate = useNavigate();
@@ -101,7 +103,7 @@ const MainLayout = () => {
   });
   const [chatWidth, setChatWidth] = useState<number>(() => {
     const parsed = Number(localStorage.getItem(STORAGE_KEYS.width));
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 400;
+    return clampChatWidth(Number.isFinite(parsed) && parsed > 0 ? parsed : 380);
   });
   const resizeStateRef = useRef<{ startX: number; startWidth: number } | null>(null);
 
@@ -211,10 +213,7 @@ const MainLayout = () => {
       }
 
       const delta = state.startX - moveEvent.clientX;
-      const nextWidth = Math.min(
-        CHAT_WIDTH_BOUNDS.max,
-        Math.max(CHAT_WIDTH_BOUNDS.min, Math.round(state.startWidth + delta)),
-      );
+      const nextWidth = clampChatWidth(Math.round(state.startWidth + delta));
       setChatWidth(nextWidth);
     };
 
@@ -249,14 +248,14 @@ const MainLayout = () => {
         </button>
       </div>
 
-      <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
+      <nav className="flex-1 space-y-0.5 overflow-y-auto px-2.5 py-3">
         {navItems.map((item) => (
           <NavLink
             key={item.path}
             to={item.path}
             onClick={() => setSidebarOpen(false)}
             className={({ isActive }) =>
-              `group flex items-center rounded-lg px-3 py-2.5 text-[14px] transition-colors ${
+              `group flex items-center rounded-md px-2.5 py-2 text-[13px] transition-colors ${
                 isActive
                   ? 'bg-slate-900 font-medium text-white'
                   : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -268,7 +267,7 @@ const MainLayout = () => {
                 <span
                   className={`mr-3 transition-colors ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-slate-600'}`}
                 >
-                  <item.icon size={20} />
+                  <item.icon size={18} />
                 </span>
                 {item.name}
               </>
@@ -277,8 +276,8 @@ const MainLayout = () => {
         ))}
       </nav>
 
-      <div className="shrink-0 border-t border-slate-100 p-3">
-        <div className="rounded-xl bg-slate-50 px-3 py-2.5">
+      <div className="shrink-0 border-t border-slate-100 p-2.5">
+        <div className="rounded-lg bg-slate-50 px-3 py-2.5">
           <p className="truncate text-xs font-bold text-slate-500">{userEmail}</p>
           {userRole === 'SUPER_ADMIN' && (
             <span className="mt-2 inline-flex rounded-full bg-slate-900 px-2 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-white">
@@ -323,7 +322,7 @@ const MainLayout = () => {
         />
       )}
 
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
+      <aside className="hidden w-[220px] shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
         {renderSidebarContent()}
       </aside>
 
@@ -374,9 +373,9 @@ const MainLayout = () => {
           </div>
         </header>
 
-        <main className="flex-1 overflow-hidden bg-[#f3f4f6] p-3 pb-4 md:p-6">
+        <main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#f3f4f6] p-3 pb-4 md:p-4">
           {lowStockMaterials.length > 0 && !lowStockDismissed && (
-            <div className="mb-3 flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-800">
+            <div className="mb-3 flex shrink-0 items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800">
               <AlertTriangle size={16} className="shrink-0 text-amber-600" />
               <span className="flex-1">
                 <span className="font-bold text-amber-900">안전재고 경고:</span> {lowStockMaterials.length}개 자재의
@@ -408,7 +407,7 @@ const MainLayout = () => {
               </button>
             </div>
           )}
-          <div className="mx-auto flex h-full min-w-0 max-w-[1760px] gap-0">
+          <div className="mx-auto flex min-h-0 w-full min-w-0 max-w-[1760px] flex-1 gap-0">
             <div className="chat-scrollbar min-w-0 flex-1 overflow-y-auto">
               <Outlet />
             </div>

@@ -53,6 +53,7 @@ interface SettingsState {
 }
 
 const PROVIDER_ICONS: Record<string, string> = {
+  openrouter: 'OR',
   gemma: 'G',
   openai: 'O',
   anthropic: 'C',
@@ -169,11 +170,14 @@ function buildTraceTarget(trace: ToolTrace, sourceView: string): TraceTarget | n
     }
 
     if (sourceUrl.pathname === '/materials') {
-      const isLowStock = /안전재고|부족|low/i.test(`${trace.title} ${trace.summary}`);
+      const isZeroStock =
+        sourceParams.get('scope') === 'ZERO' || /재고\s*없|0개|zero/i.test(`${trace.title} ${trace.summary}`);
+      const isLowStock =
+        sourceParams.get('scope') === 'LOW' || /안전재고|부족|low/i.test(`${trace.title} ${trace.summary}`);
       return {
-        label: isLowStock ? '부족 재고 열기' : '현재 재고 열기',
-        path: isLowStock ? '/stock/current?scope=LOW' : '/stock/current',
-        detail: isLowStock ? '안전재고 이하' : '자재 목록',
+        label: isZeroStock ? '재고 없음 열기' : isLowStock ? '부족 재고 열기' : '현재 재고 열기',
+        path: isZeroStock ? '/stock/current?scope=ZERO' : isLowStock ? '/stock/current?scope=LOW' : '/stock/current',
+        detail: isZeroStock ? '재고 없음' : isLowStock ? '안전재고 이하' : '자재 목록',
       };
     }
 
@@ -182,6 +186,14 @@ function buildTraceTarget(trace: ToolTrace, sourceView: string): TraceTarget | n
         label: '대시보드 열기',
         path: '/dashboard',
         detail: '요약 지표',
+      };
+    }
+
+    if (sourceUrl.pathname === '/closing') {
+      return {
+        label: '월마감 열기',
+        path: '/closing',
+        detail: '마감 상태',
       };
     }
   } catch {
@@ -224,8 +236,8 @@ function getProviderCredentialPresentation(provider: ProviderType, credential?: 
 function ProviderBadge({ provider, label, active }: { provider: ProviderType; label: string; active?: boolean }) {
   return (
     <div
-      className={`flex h-9 w-9 items-center justify-center rounded-2xl text-xs font-black ${
-        active ? 'bg-blue-600 text-white' : 'bg-blue-100 text-blue-700'
+      className={`flex h-9 w-9 items-center justify-center rounded-xl text-[10px] font-black ${
+        active ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'
       }`}
       aria-hidden="true"
     >
@@ -240,11 +252,11 @@ function TraceDisclosure({ trace }: { trace: ToolTrace }) {
   const primaryTarget = traceTargets[0] ?? null;
 
   return (
-    <details className="group rounded-2xl border border-slate-200 bg-slate-50/90">
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-[12px] font-semibold text-slate-600">
+    <details className="group rounded-lg border border-slate-200 bg-slate-50">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-[12px] font-semibold text-slate-600">
         <Database size={13} className="shrink-0" />
         <span className="min-w-0 flex-1 truncate">근거: {trace.summary}</span>
-        {trace.rowCount !== undefined && (
+        {typeof trace.rowCount === 'number' && (
           <span className="hidden rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-400 sm:inline-flex">
             {trace.rowCount.toLocaleString()}건
           </span>
@@ -257,7 +269,7 @@ function TraceDisclosure({ trace }: { trace: ToolTrace }) {
               event.stopPropagation();
               navigate(primaryTarget.path);
             }}
-            className="chat-focus-ring ml-auto inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-slate-900 px-2.5 text-[11px] font-bold text-white transition hover:bg-slate-800"
+            className="chat-focus-ring ml-auto inline-flex min-h-7 shrink-0 items-center gap-1 rounded-md bg-slate-900 px-2 text-[11px] font-bold text-white transition hover:bg-slate-800"
           >
             {primaryTarget.label}
             <ArrowRight size={13} />
@@ -267,7 +279,7 @@ function TraceDisclosure({ trace }: { trace: ToolTrace }) {
           <ChevronRight size={14} />
         </span>
       </summary>
-      <div className="space-y-3 border-t border-slate-200/80 px-3 py-3 text-sm text-slate-600">
+      <div className="space-y-2 border-t border-slate-200/80 px-3 py-2.5 text-sm text-slate-600">
         {traceTargets.length > 0 && (
           <div className="grid gap-2">
             {traceTargets.map((target) => (
@@ -275,7 +287,7 @@ function TraceDisclosure({ trace }: { trace: ToolTrace }) {
                 key={target.path}
                 type="button"
                 onClick={() => navigate(target.path)}
-                className="chat-focus-ring flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-3 py-2 text-left transition hover:border-slate-300 hover:bg-slate-50"
+                className="chat-focus-ring flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-left transition hover:border-slate-300 hover:bg-slate-50"
               >
                 <span className="min-w-0">
                   <span className="block text-sm font-bold text-slate-800">{target.label}</span>
@@ -287,7 +299,7 @@ function TraceDisclosure({ trace }: { trace: ToolTrace }) {
           </div>
         )}
         {trace.sourceViews && trace.sourceViews.length > 0 && (
-          <details className="rounded-2xl border border-slate-200 bg-white">
+          <details className="rounded-lg border border-slate-200 bg-white">
             <summary className="flex list-none items-center gap-2 px-3 py-2 text-xs font-bold text-slate-500">
               기술 세부
               <span className="ml-auto transition group-open:rotate-90">
@@ -312,9 +324,9 @@ function TraceDisclosure({ trace }: { trace: ToolTrace }) {
           </details>
         )}
         {trace.sql && (
-          <details className="rounded-2xl border border-slate-200 bg-white">
+          <details className="rounded-lg border border-slate-200 bg-white">
             <summary className="px-3 py-2 text-xs font-bold text-slate-500">SQL</summary>
-            <pre className="chat-scrollbar max-h-44 overflow-auto rounded-b-2xl bg-slate-950 px-3 py-2 text-[11px] leading-5 text-slate-50">
+            <pre className="chat-scrollbar max-h-44 overflow-auto rounded-b-lg bg-slate-950 px-3 py-2 text-[11px] leading-5 text-slate-50">
               {trace.sql}
             </pre>
           </details>
@@ -481,20 +493,20 @@ function ChatMessageBubble({ message }: { message: ChatMessage }) {
       data-message-role={message.role}
       className={`flex flex-col gap-2 ${isUser ? 'items-end' : 'items-start'}`}
     >
-      <div className={`max-w-[88%] rounded-[22px] px-4 py-3 shadow-sm ${bubbleTone}`}>
+      <div className={`max-w-[92%] rounded-xl px-3 py-2.5 shadow-sm ${bubbleTone}`}>
         <div
-          className={`mb-2 flex items-center gap-2 text-[11px] font-bold ${isUser ? 'justify-end text-blue-100' : 'text-slate-400'}`}
+          className={`mb-1.5 flex items-center gap-2 text-[11px] font-bold ${isUser ? 'justify-end text-blue-100' : 'text-slate-400'}`}
         >
           {!isUser && <Bot size={12} />}
           <span>{isUser ? '내 질문' : 'AI'}</span>
           {isUser && <MessageCircle size={12} />}
           {message.status === 'pending' && <LoaderCircle size={12} className="animate-spin" />}
         </div>
-        <p className="whitespace-pre-wrap text-sm leading-6">{message.content}</p>
+        <p className="whitespace-pre-wrap text-sm leading-5">{message.content}</p>
       </div>
 
       {!isUser && message.toolTrace && message.toolTrace.length > 0 && (
-        <div className="w-full max-w-[88%] space-y-2">
+        <div className="w-full max-w-[92%] space-y-2">
           {message.toolTrace.map((trace) => (
             <TraceDisclosure key={`${message.id}-${trace.kind}-${trace.title}-${trace.summary}`} trace={trace} />
           ))}
@@ -938,7 +950,7 @@ function Composer({
   return (
     <div className="relative">
       {showCommands && filteredCommands.length > 0 && (
-        <div className="absolute bottom-full left-0 right-0 z-20 mb-2 overflow-hidden rounded-[18px] border border-slate-200 bg-white shadow-[0_14px_40px_rgba(15,23,42,0.12)]">
+        <div className="absolute bottom-full left-0 right-0 z-20 mb-2 overflow-hidden rounded-[14px] border border-slate-200 bg-white shadow-[0_14px_40px_rgba(15,23,42,0.12)]">
           {filteredCommands.map((cmd) => (
             <button
               key={cmd.command}
@@ -952,8 +964,8 @@ function Composer({
           ))}
         </div>
       )}
-      <div className="rounded-[22px] border border-slate-200 bg-slate-50/90 p-3">
-        <div className="flex gap-3">
+      <div className="rounded-lg border border-slate-200 bg-slate-50 p-2">
+        <div className="flex gap-2">
           <textarea
             ref={textareaRef}
             value={value}
@@ -961,14 +973,14 @@ function Composer({
             onKeyDown={handleKeyDown}
             rows={2}
             placeholder="재고 내용을 질문하세요 ( / 명령어 사용 가능)"
-            className="chat-focus-ring chat-scrollbar min-h-[72px] flex-1 resize-none rounded-[18px] border border-transparent bg-white px-4 py-3 text-sm leading-6 text-slate-700 shadow-sm placeholder:text-slate-300"
+            className="chat-focus-ring chat-scrollbar min-h-[58px] flex-1 resize-none rounded-md border border-transparent bg-white px-3 py-2 text-sm leading-5 text-slate-700 shadow-sm placeholder:text-slate-300"
           />
           <div className="flex flex-col justify-end gap-2">
             {loading ? (
               <button
                 type="button"
                 onClick={onStop}
-                className="chat-focus-ring inline-flex h-11 w-11 items-center justify-center rounded-full bg-slate-900 text-white transition hover:bg-slate-800"
+                className="chat-focus-ring inline-flex h-10 w-10 items-center justify-center rounded-full bg-slate-900 text-white transition hover:bg-slate-800"
                 aria-label="응답 중단"
               >
                 <Square size={16} fill="currentColor" />
@@ -978,7 +990,7 @@ function Composer({
                 type="button"
                 onClick={onSend}
                 disabled={disabled}
-                className="chat-focus-ring inline-flex h-11 w-11 items-center justify-center rounded-full bg-blue-600 text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                className="chat-focus-ring inline-flex h-10 w-10 items-center justify-center rounded-full bg-blue-600 text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
                 aria-label="메시지 전송"
               >
                 <Send size={16} />
@@ -1151,25 +1163,25 @@ function ChatPanelView({
 
   const renderExpandedPanel = (mode: 'desktop' | 'mobile') => (
     <div className="flex h-full min-h-0 flex-col bg-white">
-      <header className="border-b border-slate-200/80 px-4 py-4">
+      <header className="border-b border-slate-200/80 px-3 py-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-[20px] bg-blue-600 text-white shadow-[0_14px_34px_rgba(37,99,235,0.24)]">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white">
                 <Bot size={18} />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] font-black uppercase tracking-[0.2em] text-blue-500">AI 질의</p>
-                <h2 className="truncate text-lg font-black text-slate-900">재고 질의</h2>
+                <p className="text-[11px] font-black text-blue-600">AI 질의</p>
+                <h2 className="truncate text-base font-black text-slate-900">재고 질의</h2>
               </div>
             </div>
 
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-semibold">
-              <span className={`rounded-full px-2.5 py-1 ${activeCredentialMeta.tone}`}>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+              <span className={`rounded-md px-2 py-0.5 ${activeCredentialMeta.tone}`}>
                 {activeCredentialMeta.label}
               </span>
-              <span className="rounded-full bg-blue-50 px-2.5 py-1 text-blue-700">{activeProviderLabel}</span>
-              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-500">{workspace.draft.model}</span>
+              <span className="rounded-md bg-blue-50 px-2 py-0.5 text-blue-700">{activeProviderLabel}</span>
+              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-500">{workspace.draft.model}</span>
             </div>
           </div>
 
@@ -1177,7 +1189,7 @@ function ChatPanelView({
             <button
               type="button"
               onClick={() => setMenuOpen((current) => !current)}
-              className="chat-focus-ring inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50"
+              className="chat-focus-ring inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50"
               aria-label="채팅 메뉴"
             >
               <MoreHorizontal size={18} />
@@ -1215,7 +1227,7 @@ function ChatPanelView({
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col px-4 py-4">
+      <div className="flex min-h-0 flex-1 flex-col px-3 py-3">
         <ConversationSearchBar
           value={conversationSearch}
           onChange={setConversationSearch}
@@ -1230,8 +1242,11 @@ function ChatPanelView({
           onMaterialClick={handleMaterialClick}
         />
 
-        <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[24px] border border-blue-100 bg-white shadow-[0_10px_32px_rgba(15,23,42,0.05)]">
-          <div ref={listRef} className="chat-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
+        <section className="flex min-h-0 flex-1 flex-col rounded-lg border border-slate-200 bg-white">
+          <div
+            ref={listRef}
+            className="chat-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-t-lg px-3 py-3"
+          >
             {workspace.requestState.bootstrapping ? (
               <div className="flex flex-1 items-center justify-center">
                 <div className="flex items-center gap-2 rounded-full bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700">
@@ -1248,14 +1263,14 @@ function ChatPanelView({
             )}
           </div>
 
-          <div className="space-y-3 border-t border-slate-100 p-3">
+          <div className="shrink-0 space-y-2 border-t border-slate-100 bg-white p-3 pb-4">
             {workspace.requestState.error && (
-              <div className="rounded-[18px] border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+              <div className="rounded-[12px] border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm font-medium text-rose-700">
                 {workspace.requestState.error}
               </div>
             )}
             {workspace.requestState.info && (
-              <div className="rounded-[18px] border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-700">
+              <div className="rounded-[12px] border border-blue-100 bg-blue-50 px-3 py-2.5 text-sm font-medium text-blue-700">
                 {workspace.requestState.info}
               </div>
             )}

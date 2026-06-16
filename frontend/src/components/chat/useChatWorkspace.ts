@@ -63,6 +63,21 @@ const GEMMA_PROVIDER: ProviderDescriptor = DEFAULT_PROVIDER_CATALOG.find(
 };
 const GEMMA_MODEL = GEMMA_PROVIDER.models[0]?.id ?? 'gemma4';
 const GEMMA_CATALOG = [GEMMA_PROVIDER];
+const DEFAULT_PROVIDER =
+  DEFAULT_PROVIDER_CATALOG.find((provider) => provider.provider !== GEMMA_PROVIDER.provider) ?? GEMMA_PROVIDER;
+const DEFAULT_MODEL =
+  DEFAULT_PROVIDER.provider === GEMMA_PROVIDER.provider
+    ? GEMMA_MODEL
+    : (DEFAULT_PROVIDER.models.find((model) => model.recommended)?.id ?? DEFAULT_PROVIDER.models[0]?.id ?? '');
+const DEFAULT_PREFERENCES: AiPreferences = {
+  provider: DEFAULT_PROVIDER.provider,
+  model: DEFAULT_MODEL,
+  chatPanelEnabled: true,
+};
+const DEFAULT_DRAFT: ChatDraft = {
+  provider: DEFAULT_PREFERENCES.provider,
+  model: DEFAULT_PREFERENCES.model,
+};
 const GEMMA_PREFERENCES: AiPreferences = {
   provider: GEMMA_PROVIDER.provider,
   model: GEMMA_MODEL,
@@ -72,7 +87,6 @@ const GEMMA_DRAFT: ChatDraft = {
   provider: GEMMA_PREFERENCES.provider,
   model: GEMMA_PREFERENCES.model,
 };
-const LOCAL_EVIDENCE_PROVIDER = 'inventory-db';
 
 function nowIso() {
   return new Date().toISOString();
@@ -94,7 +108,7 @@ function getGemmaModel(model: string) {
 }
 
 function mergeProviderCatalog(remoteProviders: ProviderDescriptor[]) {
-  const catalog = remoteProviders.length > 0 ? remoteProviders : [];
+  const catalog = remoteProviders.length > 0 ? remoteProviders : DEFAULT_PROVIDER_CATALOG;
   if (catalog.some((provider) => provider.provider === GEMMA_PROVIDER.provider)) {
     return catalog;
   }
@@ -125,7 +139,19 @@ function getModelForProvider(provider: ProviderType, model: string, catalog: Pro
 
 function resolvePreferences(backendPreferences: AiPreferences | null, catalog: ProviderDescriptor[]): AiPreferences {
   if (!backendPreferences) {
-    return GEMMA_PREFERENCES;
+    const defaultProvider = catalog.find((candidate) => candidate.provider === DEFAULT_PROVIDER.provider) ?? catalog[0];
+    if (!defaultProvider) {
+      return GEMMA_PREFERENCES;
+    }
+    return {
+      provider: defaultProvider.provider,
+      model: getModelForProvider(
+        defaultProvider.provider,
+        defaultProvider.models.find((model) => model.recommended)?.id ?? defaultProvider.models[0]?.id ?? '',
+        catalog,
+      ),
+      chatPanelEnabled: true,
+    };
   }
 
   const provider = catalog.some((candidate) => candidate.provider === backendPreferences.provider)
@@ -159,52 +185,6 @@ function isBackendProvider(provider: ProviderType) {
   return provider !== GEMMA_PROVIDER.provider;
 }
 
-function compactContextLines(promptContext: string) {
-  return promptContext
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => {
-      if (!line || line === '[DB_CONTEXT]' || line === '[/DB_CONTEXT]') {
-        return false;
-      }
-      return !/^(아래 값은|조회 기준 시간대|조회 기준일|질문:|응답 규칙:)/.test(line);
-    });
-}
-
-function buildEvidenceFirstAnswer(inventoryContext: Awaited<ReturnType<typeof buildInventoryChatContext>>) {
-  if (inventoryContext.directAnswer) {
-    return inventoryContext.directAnswer;
-  }
-  if (!inventoryContext.promptContext || inventoryContext.toolTrace.length === 0) {
-    return null;
-  }
-
-  const lines = compactContextLines(inventoryContext.promptContext);
-  const metricLines = lines.filter((line) =>
-    /^(현재 총 재고 수량|전체 품목 수|안정 품목|부족 품목|0개 품목|오늘 입고|오늘 출고|이번 달 입고|이번 달 출고|안전재고 이하 품목 수|조회 범위|조회 유형|거래 건수):/.test(
-      line,
-    ),
-  );
-  const exampleIndex = lines.findIndex((line) => line.startsWith('안전재고 이하 품목 예시:'));
-  const exampleLines =
-    exampleIndex >= 0
-      ? lines
-          .slice(exampleIndex + 1)
-          .filter((line) => line.startsWith('- '))
-          .slice(0, 5)
-      : [];
-
-  if (metricLines.length === 0 && exampleLines.length === 0) {
-    return inventoryContext.toolTrace.map((trace) => trace.summary).join('\n');
-  }
-
-  const answerLines = ['DB 기준 요약입니다.', ...metricLines.slice(0, 8).map((line) => `- ${line}`)];
-  if (exampleLines.length > 0) {
-    answerLines.push('안전재고 이하 주요 품목:', ...exampleLines);
-  }
-  return answerLines.join('\n');
-}
-
 function getCredentialMessage(credential: ProviderCredential | undefined) {
   if (!credential) {
     return null;
@@ -216,6 +196,10 @@ function getCredentialMessage(credential: ProviderCredential | undefined) {
     return `${credential.maskedKey} 저장됨`;
   }
   return credential.hasKey ? 'API 키가 저장되어 있습니다.' : null;
+}
+
+function getProviderLabel(provider: ProviderType, catalog: ProviderDescriptor[]) {
+  return catalog.find((candidate) => candidate.provider === provider)?.label ?? String(provider);
 }
 
 function createMissingCredential(provider: ProviderType): ProviderCredential {
@@ -241,6 +225,49 @@ async function generateLocalFallbackAnswer(
   return generateBrowserGemmaResponse(message, inventoryContext.promptContext);
 }
 
+function normalizeChatText(value: string) {
+  return value.toLowerCase().replace(/\s+/g, '');
+}
+
+function isLowStockFollowUp(message: string) {
+  const normalized = normalizeChatText(message);
+  return /(어떤항목|어느항목|무슨항목|어떤품목|어느품목|무슨품목|뭐가|목록|리스트|자세히)/.test(normalized);
+}
+
+function hasRecentLowStockContext(messages: ChatMessage[]) {
+  return messages.slice(-6).some((message) => /(안전재고|부족재고|부족품목)/.test(normalizeChatText(message.content)));
+}
+
+function resolveInventoryContextMessage(message: string, messages: ChatMessage[]) {
+  if (isLowStockFollowUp(message) && hasRecentLowStockContext(messages)) {
+    return `${message} 안전재고 이하 항목 목록`;
+  }
+  return message;
+}
+
+function isDirectInventoryQuestion(message: string, messages: ChatMessage[]) {
+  const normalized = normalizeChatText(message);
+  if (/(이번달|이달|이번월|현재월|당월).*(매출|매입|마진|이익|손익)/.test(normalized)) {
+    return true;
+  }
+  if (/(안전재고|부족재고|부족품목|재고부족|위험재고|lowstock)/i.test(message)) {
+    return true;
+  }
+  return isLowStockFollowUp(message) && hasRecentLowStockContext(messages);
+}
+
+function shouldTryBackendForMessage(
+  provider: ProviderType,
+  credentials: Record<string, ProviderCredential>,
+  message: string,
+  messages: ChatMessage[],
+) {
+  if (shouldUseBackend(provider, credentials)) {
+    return true;
+  }
+  return isBackendProvider(provider) && isDirectInventoryQuestion(message, messages);
+}
+
 function toSentAssistantMessage(message: ChatMessage, toolTrace: ChatMessage['toolTrace']): ChatMessage {
   return {
     ...message,
@@ -254,6 +281,20 @@ function shouldUseBackend(provider: ProviderType, credentials: Record<string, Pr
     return false;
   }
   return credentials[provider]?.hasKey === true;
+}
+
+function assertBackendCredential(
+  provider: ProviderType,
+  credentials: Record<string, ProviderCredential>,
+  catalog: ProviderDescriptor[],
+) {
+  if (!isBackendProvider(provider)) {
+    return;
+  }
+  if (credentials[provider]?.hasKey === true) {
+    return;
+  }
+  throw new Error(`${getProviderLabel(provider, catalog)} API 키를 저장하면 이 모델로 답변할 수 있습니다.`);
 }
 
 function toErrorNotice(error: unknown, fallback: string) {
@@ -396,12 +437,12 @@ export type ChatWorkspaceState = {
 export function useChatWorkspace(): ChatWorkspaceState {
   const abortRef = useRef<AbortController | null>(null);
   const quickSearchAbortRef = useRef<AbortController | null>(null);
-  const [providers, setProviders] = useState<ProviderDescriptor[]>(GEMMA_CATALOG);
+  const [providers, setProviders] = useState<ProviderDescriptor[]>(DEFAULT_PROVIDER_CATALOG);
   const [credentials, setCredentials] = useState<Record<string, ProviderCredential>>({
     [GEMMA_PROVIDER.provider]: createGemmaCredential(),
   });
-  const [preferences, setPreferences] = useState<AiPreferences | null>(GEMMA_PREFERENCES);
-  const [draft, setDraft] = useState<ChatDraft>(GEMMA_DRAFT);
+  const [preferences, setPreferences] = useState<AiPreferences | null>(DEFAULT_PREFERENCES);
+  const [draft, setDraft] = useState<ChatDraft>(DEFAULT_DRAFT);
   const [runtimeSessionId, setRuntimeSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [composerValue, setComposerValue] = useState('');
@@ -714,81 +755,100 @@ export function useChatWorkspace(): ChatWorkspaceState {
       abortRef.current = controller;
 
       try {
-        const inventoryContext = await buildInventoryChatContext(messageText, controller.signal);
+        const inventoryContextMessage = resolveInventoryContextMessage(messageText, messages);
+        if (shouldTryBackendForMessage(activeProvider, credentials, messageText, messages)) {
+          try {
+            const response = await sendChatMessage(
+              {
+                sessionId: resolveBackendSessionId(runtimeSessionId),
+                provider: activeProvider,
+                model: activeModel,
+                message: messageText,
+                contextMode: 'inventory',
+              },
+              controller.signal,
+            );
+            if (!response?.assistantMessage) {
+              throw new Error('AI 응답을 받지 못했습니다.');
+            }
+            if (controller.signal.aborted) {
+              setMessages((current) => current.filter((item) => item.id !== optimisticAssistantMessage.id));
+              setRequestState((current) => ({ ...current, sendingMessage: false }));
+              return null;
+            }
+
+            const assistantMessage = toSentAssistantMessage(
+              response.assistantMessage,
+              response.toolTrace ?? response.assistantMessage.toolTrace,
+            );
+            const nextSessionId = response.sessionId;
+            const userMessage: ChatMessage = { ...optimisticUserMessage, sessionId: nextSessionId };
+
+            setRuntimeSessionId(nextSessionId);
+            setMessages((current) =>
+              commitAssistantMessages(
+                current,
+                optimisticUserMessage,
+                optimisticAssistantMessage,
+                userMessage,
+                assistantMessage,
+              ),
+            );
+            setRequestState((current) => ({ ...current, sendingMessage: false }));
+            return response;
+          } catch {
+            if (controller.signal.aborted) {
+              setMessages((current) => current.filter((item) => item.id !== optimisticAssistantMessage.id));
+              setRequestState((current) => ({ ...current, sendingMessage: false }));
+              return null;
+            }
+            const inventoryContext = await buildInventoryChatContext(inventoryContextMessage, controller.signal);
+            const browserAnswer = await generateLocalFallbackAnswer(messageText, inventoryContext);
+            if (controller.signal.aborted) {
+              setMessages((current) => current.filter((item) => item.id !== optimisticAssistantMessage.id));
+              setRequestState((current) => ({ ...current, sendingMessage: false }));
+              return null;
+            }
+
+            const { nextSessionId, assistantMessage, userMessage } = createLocalAssistantResponse(
+              optimisticAssistantMessage,
+              optimisticUserMessage,
+              runtimeSessionId,
+              browserAnswer,
+              inventoryContext.toolTrace,
+            );
+            setRuntimeSessionId(nextSessionId);
+            setMessages((current) =>
+              commitAssistantMessages(
+                current,
+                optimisticUserMessage,
+                optimisticAssistantMessage,
+                userMessage,
+                assistantMessage,
+              ),
+            );
+            setRequestState((current) => ({
+              ...current,
+              sendingMessage: false,
+              info: `${getProviderLabel(activeProvider, providers)} 응답이 불안정해 브라우저 AI로 답했습니다.`,
+            }));
+            return {
+              assistantMessage,
+              sessionId: nextSessionId,
+              messageId: assistantMessage.id,
+              provider: GEMMA_PROVIDER.provider,
+              model: GEMMA_MODEL,
+            };
+          }
+        }
+
+        assertBackendCredential(activeProvider, credentials, providers);
+
+        const inventoryContext = await buildInventoryChatContext(inventoryContextMessage, controller.signal);
         if (controller.signal.aborted) {
           setMessages((current) => current.filter((item) => item.id !== optimisticAssistantMessage.id));
           setRequestState((current) => ({ ...current, sendingMessage: false }));
           return null;
-        }
-
-        const evidenceAnswer = buildEvidenceFirstAnswer(inventoryContext);
-        if (evidenceAnswer) {
-          const { nextSessionId, assistantMessage, userMessage } = createLocalAssistantResponse(
-            optimisticAssistantMessage,
-            optimisticUserMessage,
-            runtimeSessionId,
-            evidenceAnswer,
-            inventoryContext.toolTrace,
-          );
-          setRuntimeSessionId(nextSessionId);
-          setMessages((current) =>
-            commitAssistantMessages(
-              current,
-              optimisticUserMessage,
-              optimisticAssistantMessage,
-              userMessage,
-              assistantMessage,
-            ),
-          );
-          setRequestState((current) => ({ ...current, sendingMessage: false }));
-          return {
-            assistantMessage,
-            sessionId: nextSessionId,
-            messageId: assistantMessage.id,
-            provider: LOCAL_EVIDENCE_PROVIDER,
-            model: 'direct-db-context',
-          };
-        }
-
-        if (shouldUseBackend(activeProvider, credentials)) {
-          const response = await sendChatMessage(
-            {
-              sessionId: resolveBackendSessionId(runtimeSessionId),
-              provider: activeProvider,
-              model: activeModel,
-              message: messageText,
-              contextMode: 'inventory',
-            },
-            controller.signal,
-          );
-          if (!response?.assistantMessage) {
-            throw new Error('AI 응답을 받지 못했습니다.');
-          }
-          if (controller.signal.aborted) {
-            setMessages((current) => current.filter((item) => item.id !== optimisticAssistantMessage.id));
-            setRequestState((current) => ({ ...current, sendingMessage: false }));
-            return null;
-          }
-
-          const assistantMessage = toSentAssistantMessage(
-            response.assistantMessage,
-            response.toolTrace ?? response.assistantMessage.toolTrace,
-          );
-          const nextSessionId = response.sessionId;
-          const userMessage: ChatMessage = { ...optimisticUserMessage, sessionId: nextSessionId };
-
-          setRuntimeSessionId(nextSessionId);
-          setMessages((current) =>
-            commitAssistantMessages(
-              current,
-              optimisticUserMessage,
-              optimisticAssistantMessage,
-              userMessage,
-              assistantMessage,
-            ),
-          );
-          setRequestState((current) => ({ ...current, sendingMessage: false }));
-          return response;
         }
 
         const browserAnswer = await generateLocalFallbackAnswer(messageText, inventoryContext);
@@ -831,24 +891,32 @@ export function useChatWorkspace(): ChatWorkspaceState {
           return null;
         }
 
+        const message = toErrorNotice(error, 'AI 응답 생성 실패');
         setMessages((current) =>
           current.map((item) =>
-            item.id === optimisticAssistantMessage.id
-              ? { ...item, content: 'AI 응답 생성 실패', status: 'error' }
-              : item,
+            item.id === optimisticAssistantMessage.id ? { ...item, content: message, status: 'error' } : item,
           ),
         );
         setRequestState((current) => ({
           ...current,
           sendingMessage: false,
-          error: toErrorNotice(error, '메시지를 전송하지 못했습니다.'),
+          error: message,
         }));
         return null;
       } finally {
         abortRef.current = null;
       }
     },
-    [composerValue, credentials, draft.model, draft.provider, providers, requestState.sendingMessage, runtimeSessionId],
+    [
+      composerValue,
+      credentials,
+      draft.model,
+      draft.provider,
+      messages,
+      providers,
+      requestState.sendingMessage,
+      runtimeSessionId,
+    ],
   );
 
   useEffect(() => {

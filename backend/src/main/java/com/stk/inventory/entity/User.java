@@ -47,11 +47,11 @@ public class User {
 
     @Builder.Default
     @Column(name = "default_provider", length = 32)
-    private String defaultProvider = ProviderType.OPENAI.value();
+    private String defaultProvider = ProviderType.OPENROUTER.value();
 
     @Builder.Default
     @Column(name = "default_model", length = 128)
-    private String defaultModel = "gpt-5";
+    private String defaultModel = "openrouter/free";
 
     @Builder.Default
     @Column(name = "chat_panel_enabled", nullable = false, columnDefinition = "boolean not null default false")
