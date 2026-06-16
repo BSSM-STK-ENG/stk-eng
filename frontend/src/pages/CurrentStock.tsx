@@ -445,9 +445,12 @@ const CurrentStock = () => {
                 const currentStock = material.currentStockQty ?? 0;
                 const isLow = isLowStockMaterial(material);
                 return (
-                  <div
+                  <button
                     key={material.materialCode}
-                    className={`relative rounded-xl border p-3 flex flex-col items-center gap-2 transition-all hover:shadow-md ${isLow ? 'border-amber-300 bg-amber-50/60' : currentStock <= 0 ? 'border-slate-200 bg-slate-50/60 opacity-60' : 'border-slate-200 bg-white hover:border-slate-300'}`}
+                    type="button"
+                    onClick={() => setPreviewMaterial(material)}
+                    className={`chat-focus-ring relative flex min-h-[184px] flex-col items-center gap-2 rounded-xl border p-3 text-center transition-all hover:shadow-md ${isLow ? 'border-amber-300 bg-amber-50/60' : currentStock <= 0 ? 'border-slate-200 bg-slate-50/60 opacity-60' : 'border-slate-200 bg-white hover:border-slate-300'}`}
+                    aria-label={`${material.materialName} 목록에서 사진 보기`}
                   >
                     {result && (
                       <span
@@ -462,12 +465,7 @@ const CurrentStock = () => {
                         {result.similarity}%
                       </span>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => setPreviewMaterial(material)}
-                      className="chat-focus-ring flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-slate-100"
-                      aria-label={`${material.materialName} 사진 보기`}
-                    >
+                    <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-slate-100">
                       {material.imageUrl ? (
                         <img
                           src={material.imageUrl}
@@ -496,7 +494,7 @@ const CurrentStock = () => {
                           <span className="text-[9px] font-medium">이미지 없음</span>
                         </div>
                       )}
-                    </button>
+                    </div>
                     <div className="w-full text-center">
                       <p className="text-xs font-bold text-slate-800 truncate">{material.materialName}</p>
                       <p className="text-[10px] text-slate-400 truncate">{material.materialCode}</p>
@@ -507,7 +505,7 @@ const CurrentStock = () => {
                       </p>
                       {isLow && <p className="text-[9px] font-bold text-amber-500 mt-0.5">안전재고이하</p>}
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -542,26 +540,35 @@ const CurrentStock = () => {
                   return (
                     <tr key={material.materialCode} className="transition-colors hover:bg-slate-50/60">
                       <td className="px-4 py-4 text-sm font-semibold text-slate-900 md:px-6">
-                        <div className="truncate">{material.materialCode}</div>
-                      </td>
-                      <td className="px-4 py-4 text-sm text-slate-700 md:px-6">
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-slate-900">{material.materialName}</p>
-                          {material.description && (
-                            <p className="mt-1 truncate text-xs text-slate-400">{material.description}</p>
-                          )}
-                          {safeStock > 0 && (
-                            <p className="mt-1 text-xs text-slate-400">안전재고 {safeStock.toLocaleString()}개</p>
-                          )}
-                        </div>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-4 text-right md:px-6">
                         <button
                           type="button"
                           onClick={() => setPreviewMaterial(material)}
-                          className="chat-focus-ring ml-auto inline-flex min-w-[88px] flex-col items-end rounded-xl border border-transparent px-2.5 py-1.5 transition hover:border-slate-200 hover:bg-slate-50"
-                          aria-label={`${material.materialName} 사진 보기`}
+                          className="chat-focus-ring block max-w-full rounded-lg px-1 py-1 text-left transition hover:bg-slate-100"
+                          aria-label={`${material.materialName} 코드에서 사진 보기`}
                         >
+                          <span className="block truncate">{material.materialCode}</span>
+                        </button>
+                      </td>
+                      <td className="px-4 py-4 text-sm text-slate-700 md:px-6">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewMaterial(material)}
+                          className="chat-focus-ring block min-w-0 max-w-full rounded-lg px-1 py-1 text-left transition hover:bg-slate-100"
+                          aria-label={`${material.materialName} 목록에서 사진 보기`}
+                        >
+                          <span className="block truncate font-medium text-slate-900">{material.materialName}</span>
+                          {material.description && (
+                            <span className="mt-1 block truncate text-xs text-slate-400">{material.description}</span>
+                          )}
+                          {safeStock > 0 && (
+                            <span className="mt-1 block text-xs text-slate-400">
+                              안전재고 {safeStock.toLocaleString()}개
+                            </span>
+                          )}
+                        </button>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-4 text-right md:px-6">
+                        <div className="ml-auto inline-flex min-w-[88px] flex-col items-end rounded-xl border border-transparent px-2.5 py-1.5">
                           <span
                             className={`text-base font-bold ${
                               currentStock <= 0 ? 'text-slate-400' : isLow ? 'text-amber-600' : 'text-slate-900'
@@ -573,7 +580,7 @@ const CurrentStock = () => {
                             <ImageIcon size={11} />
                             {statusLabel || '사진'}
                           </span>
-                        </button>
+                        </div>
                       </td>
                       <td className="px-4 py-4 text-sm text-slate-600 md:px-6">
                         {editingLocationCode === material.materialCode ? (
@@ -589,7 +596,9 @@ const CurrentStock = () => {
                             <div className="flex items-center gap-2">
                               <button
                                 type="button"
-                                onClick={() => void handleLocationSave(material)}
+                                onClick={() => {
+                                  void handleLocationSave(material);
+                                }}
                                 disabled={locationSaving}
                                 className="chat-focus-ring inline-flex min-h-9 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-900 bg-slate-900 px-3 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
                               >
@@ -598,7 +607,9 @@ const CurrentStock = () => {
                               </button>
                               <button
                                 type="button"
-                                onClick={cancelLocationEdit}
+                                onClick={() => {
+                                  cancelLocationEdit();
+                                }}
                                 disabled={locationSaving}
                                 className="chat-focus-ring inline-flex min-h-9 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
                               >
@@ -612,7 +623,9 @@ const CurrentStock = () => {
                             <span className="truncate">{formatLocation(material.location)}</span>
                             <button
                               type="button"
-                              onClick={() => startLocationEdit(material)}
+                              onClick={() => {
+                                startLocationEdit(material);
+                              }}
                               className="chat-focus-ring inline-flex min-h-9 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:text-slate-900"
                             >
                               <PencilLine size={13} />

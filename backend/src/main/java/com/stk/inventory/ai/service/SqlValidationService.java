@@ -21,6 +21,8 @@ public class SqlValidationService {
     private static final Pattern LINE_COMMENT_PATTERN = Pattern.compile("(?m)--.*$");
     private static final Pattern BLOCK_COMMENT_PATTERN = Pattern.compile("/\\*.*?\\*/", Pattern.DOTALL);
     private static final Pattern MARKDOWN_FENCE_PATTERN = Pattern.compile("(?is)^```(?:sql)?\\s*(.*?)\\s*```$");
+    private static final Pattern QUERY_START_PATTERN = Pattern.compile("(?is)^(select|with)\\s+.*");
+    private static final Pattern LIMIT_PATTERN = Pattern.compile("(?is).*\\blimit\\s+\\d+.*");
     private static final Pattern CTE_NAME_PATTERN = Pattern.compile("(?i)(?:with|,)\\s*([a-zA-Z_][a-zA-Z0-9_]*)\\s+as\\s*\\(");
     private static final Pattern DANGEROUS_KEYWORD_PATTERN = Pattern.compile("\\b(insert|update|delete|alter|drop|truncate|grant|revoke|create|merge|call|copy)\\b",
             Pattern.CASE_INSENSITIVE);
@@ -65,7 +67,7 @@ public class SqlValidationService {
         normalized = stripTrailingSemicolons(normalized);
         String lowered = normalized.toLowerCase(Locale.ROOT);
 
-        if (!(lowered.startsWith("select ") || lowered.startsWith("with "))) {
+        if (!QUERY_START_PATTERN.matcher(normalized).matches()) {
             throw new ResponseStatusException(BAD_REQUEST, "Only SELECT queries are allowed");
         }
 
@@ -87,7 +89,7 @@ public class SqlValidationService {
             }
         }
 
-        if (!lowered.contains(" limit ")) {
+        if (!LIMIT_PATTERN.matcher(lowered).matches()) {
             normalized = normalized + " LIMIT " + maxRows;
         }
 

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 public enum ProviderType {
+    OPENROUTER("openrouter"),
     OPENAI("openai"),
     ANTHROPIC("anthropic"),
     GOOGLE("google");

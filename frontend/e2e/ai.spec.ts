@@ -30,9 +30,11 @@ test.describe('AI inventory panel', () => {
 
     const chatPanel = page.locator('aside[aria-label="채팅 패널"]');
     await expect(chatPanel.getByText('AI 질의')).toBeVisible();
-    await expect(chatPanel.getByText('ChatGPT / OpenAI')).toBeVisible();
-    await expect(chatPanel.getByText('gpt-5')).toBeVisible();
-    await expect(chatPanel.getByText('API 키 필요')).toBeVisible();
+    await expect(chatPanel.getByText('OpenRouter', { exact: true })).toBeVisible();
+    await expect(
+      chatPanel.getByText(/openai\/gpt-oss-20b:free|openrouter\/free|liquid\/lfm-2\.5-1\.2b-instruct:free/),
+    ).toBeVisible();
+    await expect(chatPanel.getByText(/API (키 필요|연결됨)/)).toBeVisible();
     await expect(chatPanel.getByPlaceholder('대화 내용 검색')).toBeVisible();
     await expect(chatPanel.getByText('빠른 실행')).toHaveCount(0);
 
@@ -42,12 +44,15 @@ test.describe('AI inventory panel', () => {
     const dialog = page.getByRole('dialog', { name: 'AI 설정' });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('heading', { name: '모델 연결' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /OpenRouter/ })).toContainText('4 models');
     await expect(dialog.getByRole('button', { name: /ChatGPT \/ OpenAI/ })).toContainText('3 models');
     await expect(dialog.getByRole('button', { name: /Claude \/ Anthropic/ })).toContainText('3 models');
     await expect(dialog.getByRole('button', { name: /Gemini \/ Google/ })).toContainText('3 models');
-    await expect(dialog.locator('select').first()).toHaveValue('openai');
-    await expect(dialog.locator('select').nth(1)).toHaveValue('gpt-5');
-    await expect(dialog.getByPlaceholder('API 키 입력')).toBeVisible();
+    await expect(dialog.locator('select').first()).toHaveValue('openrouter');
+    await expect(dialog.locator('select').nth(1)).toHaveValue(
+      /openai\/gpt-oss-20b:free|openrouter\/free|liquid\/lfm-2\.5-1\.2b-instruct:free/,
+    );
+    await expect(dialog.getByPlaceholder(/API 키 입력|저장된 키 유지/)).toBeVisible();
   });
 
   test('slash quick search returns seeded inventory data from the AI panel', async ({ page }) => {
@@ -71,24 +76,59 @@ test.describe('AI inventory panel', () => {
     await page.goto('/dashboard');
 
     const chatPanel = page.locator('aside[aria-label="채팅 패널"]');
-    const ledgerResponse = page.waitForResponse(
-      (response) =>
-        response.url().includes('/api/inventory/ledger') &&
-        response.url().includes('type=IN') &&
-        response.url().includes(`from=${yesterday}`) &&
-        response.url().includes(`to=${yesterday}`) &&
-        response.status() === 200,
+    const aiResponse = page.waitForResponse(
+      (response) => response.url().includes('/api/ai/chat') && response.status() === 200,
     );
 
     await chatPanel.getByPlaceholder('재고 내용을 질문하세요 ( / 명령어 사용 가능)').fill('어제 들어온 재고가 몇 개야?');
     await chatPanel.getByRole('button', { name: '메시지 전송' }).click();
-    await ledgerResponse;
+    await aiResponse;
 
-    await expect(chatPanel.getByText(`어제(${yesterday}) 들어온 재고는 0개입니다.`)).toBeVisible();
-    await expect(chatPanel.getByText(new RegExp(`근거: ${yesterday}~${yesterday}`))).toBeVisible();
-    await chatPanel.getByText(new RegExp(`근거: ${yesterday}~${yesterday}`)).click();
-    await expect(chatPanel.getByText(`${yesterday}~${yesterday} 입고 0개, 거래 0건`)).toBeVisible();
+    await expect(chatPanel.locator('[data-message-role="assistant"]').last()).toContainText(/0|없/);
+    await expect(chatPanel.getByText(/근거:/).last()).toBeVisible();
+    await chatPanel.getByText(/근거:/).last().click();
     await chatPanel.getByRole('button', { name: /입고 원장 열기/ }).first().click();
     await expect(page).toHaveURL(new RegExp(`/stock/ledger.*type=IN.*from=${yesterday}.*to=${yesterday}`));
+  });
+
+  test('answers monthly margin questions with dashboard guidance', async ({ page }) => {
+    await page.goto('/dashboard');
+
+    const chatPanel = page.locator('aside[aria-label="채팅 패널"]');
+    const aiResponse = page.waitForResponse(
+      (response) => response.url().includes('/api/ai/chat') && response.status() === 200,
+    );
+
+    await chatPanel.getByPlaceholder('재고 내용을 질문하세요 ( / 명령어 사용 가능)').fill('이번달 마진이 얼마야?');
+    await chatPanel.getByRole('button', { name: '메시지 전송' }).click();
+    await aiResponse;
+
+    const assistantMessage = chatPanel.locator('[data-message-role="assistant"]').last();
+    await expect(assistantMessage).toContainText('이번달 마진은');
+    await expect(assistantMessage).toContainText('3,328,250');
+    await expect(chatPanel.getByText(/근거:/).last()).toBeVisible();
+    await chatPanel.getByText(/근거:/).last().click();
+    await expect(chatPanel.getByRole('button', { name: /대시보드 열기/ }).first()).toBeVisible();
+  });
+
+  test('answers zero-stock questions separately from low-stock inventory', async ({ page }) => {
+    await page.goto('/dashboard');
+
+    const chatPanel = page.locator('aside[aria-label="채팅 패널"]');
+    const aiResponse = page.waitForResponse(
+      (response) => response.url().includes('/api/ai/chat') && response.status() === 200,
+    );
+
+    await chatPanel.getByPlaceholder('재고 내용을 질문하세요 ( / 명령어 사용 가능)').fill('재고 없는건 어떤 항목이야?');
+    await chatPanel.getByRole('button', { name: '메시지 전송' }).click();
+    await aiResponse;
+
+    const assistantMessage = chatPanel.locator('[data-message-role="assistant"]').last();
+    await expect(assistantMessage).toContainText('AA03340001110/AAS1000001987');
+    await expect(assistantMessage).not.toContainText('STK-BLT-021');
+    await expect(chatPanel.getByText(/근거:/).last()).toBeVisible();
+    await chatPanel.getByText(/근거:/).last().click();
+    await chatPanel.getByRole('button', { name: /재고 없음 열기/ }).first().click();
+    await expect(page).toHaveURL(/\/stock\/current\?scope=ZERO/);
   });
 });

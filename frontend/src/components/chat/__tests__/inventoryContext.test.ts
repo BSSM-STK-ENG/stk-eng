@@ -45,8 +45,8 @@ describe('buildInventoryChatContext', () => {
         }),
       }),
     );
-    expect(result.promptContext).toContain('직접답: 어제(2026-05-11) 들어온 재고는 0개입니다.');
-    expect(result.directAnswer).toBe('어제(2026-05-11) 들어온 재고는 0개입니다.');
+    expect(result.promptContext).toContain('계산 결과: 어제(2026-05-11) 들어온 재고 0개');
+    expect(result.promptContext).toContain('AI가 최종 답변을 작성하세요');
     expect(result.toolTrace[0]?.title).toBe('어제 입고 조회');
     expect(result.toolTrace[0]?.rowCount).toBe(0);
   });
@@ -57,5 +57,61 @@ describe('buildInventoryChatContext', () => {
     expect(apiMocks.get).not.toHaveBeenCalled();
     expect(result.promptContext).toBeNull();
     expect(result.toolTrace).toEqual([]);
+  });
+
+  it('adds operator guidance to low-stock AI context', async () => {
+    apiMocks.get.mockResolvedValueOnce({
+      data: [
+        {
+          materialCode: 'MAT-001',
+          materialName: 'Bolt',
+          currentStockQty: 1,
+          safeStockQty: 5,
+        },
+        {
+          materialCode: 'MAT-002',
+          materialName: 'Nut',
+          currentStockQty: 10,
+          safeStockQty: 5,
+        },
+      ],
+    });
+
+    const result = await buildInventoryChatContext('부족 재고 알려줘');
+
+    expect(apiMocks.get).toHaveBeenCalledWith('/materials', expect.any(Object));
+    expect(result.promptContext).toContain('안전재고 이하 품목 수: 1개');
+    expect(result.promptContext).toContain('MAT-001 Bolt: 현재 1개 / 안전 5개');
+    expect(result.promptContext).toContain(
+      '부족 재고 열기를 누르면 현재/안전/부족 수량 기준으로 이 목록을 확인할 수 있습니다.',
+    );
+    expect(result.toolTrace[0]?.sourceViews).toEqual(['GET /materials?scope=LOW']);
+  });
+
+  it('builds zero-stock context separately from low-stock context', async () => {
+    apiMocks.get.mockResolvedValueOnce({
+      data: [
+        {
+          materialCode: 'MAT-ZERO',
+          materialName: 'Zero part',
+          currentStockQty: 0,
+          safeStockQty: 5,
+        },
+        {
+          materialCode: 'MAT-LOW',
+          materialName: 'Low part',
+          currentStockQty: 1,
+          safeStockQty: 5,
+        },
+      ],
+    });
+
+    const result = await buildInventoryChatContext('재고 없는건 어떤 항목이야?');
+
+    expect(result.promptContext).toContain('재고 없음 품목 수: 1개');
+    expect(result.promptContext).toContain('MAT-ZERO Zero part: 현재 0개 / 안전 5개');
+    expect(result.promptContext).not.toContain('MAT-LOW Low part');
+    expect(result.toolTrace[0]?.title).toBe('재고 없음 조회');
+    expect(result.toolTrace[0]?.sourceViews).toEqual(['GET /materials?scope=ZERO']);
   });
 });

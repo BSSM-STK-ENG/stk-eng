@@ -163,6 +163,34 @@ describe('ChatPanel', () => {
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
 
+  it('renders evidence when backend row count is null', () => {
+    mockedUseChatWorkspace.mockReturnValue(
+      createWorkspace([
+        {
+          id: 'm2',
+          sessionId: 'runtime',
+          role: 'assistant',
+          content: '근거가 있는 응답',
+          createdAt: '2026-03-22T10:01:00.000Z',
+          toolTrace: [
+            {
+              kind: 'inventory',
+              title: 'Inventory Evidence',
+              summary: 'Prepared structured evidence for the final answer',
+              rowCount: null as unknown as number,
+            },
+          ],
+        },
+      ]),
+    );
+
+    renderWithRouter(
+      <ChatPanel mobileOpen={false} onCloseMobile={vi.fn()} collapsed={false} onToggleCollapse={vi.fn()} width={400} />,
+    );
+
+    expect(screen.getByText('근거: Prepared structured evidence for the final answer')).toBeInTheDocument();
+  });
+
   it('toggles collapse from the overflow menu', async () => {
     const user = userEvent.setup();
     const onToggleCollapse = vi.fn();

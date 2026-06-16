@@ -13,6 +13,18 @@ public class RelativeDateContextService {
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ISO_LOCAL_DATE;
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z");
 
+    public String today() {
+        return ZonedDateTime.now(ZONE_ID).toLocalDate().format(DATE_FORMATTER);
+    }
+
+    public String yesterday() {
+        return ZonedDateTime.now(ZONE_ID).minusDays(1).toLocalDate().format(DATE_FORMATTER);
+    }
+
+    public String tomorrow() {
+        return ZonedDateTime.now(ZONE_ID).plusDays(1).toLocalDate().format(DATE_FORMATTER);
+    }
+
     public String buildContextBlock() {
         ZonedDateTime now = ZonedDateTime.now(ZONE_ID);
         return """
@@ -24,9 +36,9 @@ public class RelativeDateContextService {
                 Always mention resolved absolute dates in the final answer when the user asks relative dates.
                 """.formatted(
                 now.format(DATE_TIME_FORMATTER),
-                now.toLocalDate().format(DATE_FORMATTER),
-                now.minusDays(1).toLocalDate().format(DATE_FORMATTER),
-                now.plusDays(1).toLocalDate().format(DATE_FORMATTER)
+                today(),
+                yesterday(),
+                tomorrow()
         );
     }
 }

@@ -5,7 +5,6 @@ import type { ToolTrace } from '../../types/chat';
 type InventoryChatContext = {
   promptContext: string | null;
   toolTrace: ToolTrace[];
-  directAnswer?: string;
 };
 
 type DateRange = {
@@ -19,6 +18,9 @@ type MovementIntent = 'inbound' | 'outbound' | 'movement';
 const SEOUL_TIME_ZONE = 'Asia/Seoul';
 const LEDGER_PAGE_SIZE = 100;
 const MAX_LEDGER_PAGES = 50;
+const LOW_STOCK_GUIDANCE = '부족 재고 열기를 누르면 현재/안전/부족 수량 기준으로 이 목록을 확인할 수 있습니다.';
+const LEDGER_GUIDANCE = '재고 수불부에서 같은 기간 필터를 적용하면 거래 목록과 합계를 확인할 수 있습니다.';
+const ZERO_STOCK_GUIDANCE = '재고 없음 필터를 열면 현재 수량이 0개인 항목을 확인할 수 있습니다.';
 
 const numberFormatter = new Intl.NumberFormat('ko-KR');
 
@@ -123,6 +125,10 @@ function wantsLowStockContext(message: string) {
   return /(부족|안전재고|위험|품절|0개|제로|low stock)/i.test(message);
 }
 
+function wantsZeroStockContext(message: string) {
+  return /(재고\s*없|재고가\s*없|재고없는|품절|0개|제로|zero stock|out of stock)/i.test(message);
+}
+
 function wantsOverviewContext(message: string) {
   return /(현황|전체|총|대시보드|현재|오늘|이번\s*달|이번달|몇\s*개|몇개|얼마나|수량)/i.test(message);
 }
@@ -199,7 +205,7 @@ function summarizeTransactions(transactions: TransactionResponse[]) {
     .join('\n');
 }
 
-function buildMovementDirectAnswer(
+function buildMovementEvidenceSummary(
   intent: MovementIntent,
   dateRange: DateRange,
   inboundQty: number,
@@ -210,12 +216,12 @@ function buildMovementDirectAnswer(
       ? `${dateRange.label}(${dateRange.from})`
       : `${dateRange.label}(${dateRange.from}~${dateRange.to})`;
   if (intent === 'inbound') {
-    return `${dateLabel} 들어온 재고는 ${formatNumber(inboundQty)}개입니다.`;
+    return `${dateLabel} 들어온 재고 ${formatNumber(inboundQty)}개`;
   }
   if (intent === 'outbound') {
-    return `${dateLabel} 나간 재고는 ${formatNumber(outboundQty)}개입니다.`;
+    return `${dateLabel} 나간 재고 ${formatNumber(outboundQty)}개`;
   }
-  return `${dateLabel} 입고는 ${formatNumber(inboundQty)}개, 출고는 ${formatNumber(outboundQty)}개입니다.`;
+  return `${dateLabel} 입고 ${formatNumber(inboundQty)}개, 출고 ${formatNumber(outboundQty)}개`;
 }
 
 async function appendMovementContext(
@@ -238,18 +244,20 @@ async function appendMovementContext(
   const totalQty = type === 'IN' ? inboundQty : type === 'OUT' ? outboundQty : inboundQty + outboundQty;
   const label = movementLabel(intent);
   const endpoint = endpointForLedger({ type, from: dateRange.from, to: dateRange.to });
-  const directAnswer = buildMovementDirectAnswer(intent, dateRange, inboundQty, outboundQty);
+  const evidenceSummary = buildMovementEvidenceSummary(intent, dateRange, inboundQty, outboundQty);
   const examples = summarizeTransactions(ledger.transactions);
 
   lines.push(`질문: ${message}`);
-  lines.push(`직접답: ${directAnswer}`);
+  lines.push(`계산 결과: ${evidenceSummary}`);
   lines.push(`조회 범위: ${dateRange.label} (${dateRange.from} ~ ${dateRange.to})`);
   lines.push(`조회 유형: ${label}${type ? ` (${type})` : ''}`);
   lines.push(`총 입고 수량: ${formatNumber(inboundQty)}개`);
   lines.push(`총 출고 수량: ${formatNumber(outboundQty)}개`);
   lines.push(`직접 관련 합계: ${formatNumber(totalQty)}개`);
   lines.push(`거래 건수: ${formatNumber(ledger.totalElements)}건`);
-  lines.push('응답 규칙: 직접답의 숫자를 최종 답변에 사용하세요. 거래 건수가 0건이면 0개라고 답하세요.');
+  lines.push(
+    `응답 규칙: 계산 결과의 숫자를 근거로 AI가 최종 답변을 작성하세요. 거래 건수가 0건이면 0개라고 답하세요. ${LEDGER_GUIDANCE}`,
+  );
   if (examples) {
     lines.push(`최근 거래 예시:\n${examples}`);
   }
@@ -262,8 +270,6 @@ async function appendMovementContext(
     rowCount: ledger.totalElements,
     durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
   });
-
-  return directAnswer;
 }
 
 async function appendLowStockContext(lines: string[], traces: ToolTrace[], signal?: AbortSignal) {
@@ -291,13 +297,47 @@ async function appendLowStockContext(lines: string[], traces: ToolTrace[], signa
         .join('\n')}`,
     );
   }
+  lines.push(`응답 규칙: 위 품목과 수량을 근거로 AI가 최종 답변을 작성하세요. ${LOW_STOCK_GUIDANCE}`);
 
   traces.push({
     kind: 'inventory',
     title: '안전재고 조회',
     summary: `안전재고 이하 ${formatNumber(lowStock.length)}개 / 전체 ${formatNumber(materials.length)}개`,
-    sourceViews: ['GET /materials'],
-    rowCount: materials.length,
+    sourceViews: ['GET /materials?scope=LOW'],
+    rowCount: lowStock.length,
+    durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
+  });
+}
+
+async function appendZeroStockContext(lines: string[], traces: ToolTrace[], signal?: AbortSignal) {
+  const startedAt = performance.now();
+  const response = await api.get<MaterialDto[]>('/materials', { signal });
+  const materials = response.data;
+  const zeroStock = materials
+    .filter((material) => (material.currentStockQty ?? 0) <= 0)
+    .sort((left, right) => String(left.materialCode).localeCompare(String(right.materialCode)));
+
+  lines.push(`재고 없음 품목 수: ${formatNumber(zeroStock.length)}개`);
+  lines.push(`전체 품목 수: ${formatNumber(materials.length)}개`);
+  if (zeroStock.length > 0) {
+    lines.push(
+      `재고 없음 품목 예시:\n${zeroStock
+        .slice(0, 8)
+        .map(
+          (material) =>
+            `- ${material.materialCode} ${material.materialName}: 현재 ${formatNumber(material.currentStockQty ?? 0)}개 / 안전 ${formatNumber(material.safeStockQty ?? 0)}개`,
+        )
+        .join('\n')}`,
+    );
+  }
+  lines.push(`응답 규칙: 위 품목과 수량을 근거로 AI가 최종 답변을 작성하세요. ${ZERO_STOCK_GUIDANCE}`);
+
+  traces.push({
+    kind: 'inventory',
+    title: '재고 없음 조회',
+    summary: `재고 없음 ${formatNumber(zeroStock.length)}개 / 전체 ${formatNumber(materials.length)}개`,
+    sourceViews: ['GET /materials?scope=ZERO'],
+    rowCount: zeroStock.length,
     durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
   });
 }
@@ -350,13 +390,14 @@ export async function buildInventoryChatContext(
   const traces: ToolTrace[] = [];
   const dateRange = resolveDateRange(trimmedMessage, now);
   const movementIntent = resolveMovementIntent(trimmedMessage);
-  let directAnswer: string | undefined;
 
   if (dateRange && movementIntent) {
-    directAnswer = await appendMovementContext(lines, traces, trimmedMessage, dateRange, movementIntent, signal);
+    await appendMovementContext(lines, traces, trimmedMessage, dateRange, movementIntent, signal);
   }
 
-  if (wantsLowStockContext(trimmedMessage)) {
+  if (wantsZeroStockContext(trimmedMessage)) {
+    await appendZeroStockContext(lines, traces, signal);
+  } else if (wantsLowStockContext(trimmedMessage)) {
     await appendLowStockContext(lines, traces, signal);
   }
 
@@ -372,6 +413,5 @@ export async function buildInventoryChatContext(
   return {
     promptContext: lines.join('\n'),
     toolTrace: traces,
-    directAnswer,
   };
 }

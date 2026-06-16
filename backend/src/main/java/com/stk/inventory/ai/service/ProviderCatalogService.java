@@ -16,10 +16,18 @@ public class ProviderCatalogService {
     private final Map<ProviderType, List<ModelDescriptorResponse>> modelCatalog = new EnumMap<>(ProviderType.class);
 
     public ProviderCatalogService() {
+        providerCatalog.put(ProviderType.OPENROUTER, new ProviderDescriptorResponse("openrouter", "OpenRouter", "Free model router"));
         providerCatalog.put(ProviderType.OPENAI, new ProviderDescriptorResponse("openai", "ChatGPT / OpenAI", "OpenAI responses API"));
         providerCatalog.put(ProviderType.ANTHROPIC, new ProviderDescriptorResponse("anthropic", "Claude / Anthropic", "Anthropic messages API"));
         providerCatalog.put(ProviderType.GOOGLE, new ProviderDescriptorResponse("google", "Gemini / Google", "Google Gemini generateContent API"));
 
+        modelCatalog.put(ProviderType.OPENROUTER, List.of(
+                new ModelDescriptorResponse("deepseek/deepseek-chat-v4-flash:free", "DeepSeek V4 Flash Free", "openrouter", "fast free model"),
+                new ModelDescriptorResponse("openai/gpt-oss-20b:free", "GPT OSS 20B Free", "openrouter", "higher quality free model"),
+                new ModelDescriptorResponse("google/gemma-4-26b-a4b-it:free", "Gemma 4 26B Free", "openrouter", "free fallback"),
+                new ModelDescriptorResponse("liquid/lfm-2.5-1.2b-instruct:free", "LFM 2.5 1.2B Instruct Free", "openrouter", "fast fallback"),
+                new ModelDescriptorResponse("openrouter/free", "OpenRouter Free Router", "openrouter", "automatic free router")
+        ));
         modelCatalog.put(ProviderType.OPENAI, List.of(
                 new ModelDescriptorResponse("gpt-5", "GPT-5", "openai", "flagship"),
                 new ModelDescriptorResponse("gpt-5-mini", "GPT-5 Mini", "openai", "fast"),

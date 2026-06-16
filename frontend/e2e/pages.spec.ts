@@ -46,7 +46,7 @@ test.describe('Core pages', () => {
     }
 
     await page.goto(`/stock/current?scope=ALL&q=${encodeURIComponent(targetMaterial.materialCode)}`);
-    await page.getByRole('button', { name: `${targetMaterial.materialName} 사진 보기` }).first().click();
+    await page.getByRole('button', { name: `${targetMaterial.materialName} 목록에서 사진 보기` }).first().click();
     const photoDialog = page.getByRole('dialog', { name: `${targetMaterial.materialName} 사진` });
     await expect(photoDialog).toBeVisible();
     await photoDialog.getByRole('button', { name: '사진 닫기' }).click();
@@ -60,7 +60,9 @@ test.describe('Core pages', () => {
 
     await expect(page.getByText(/이미지 유사도 검색/)).toBeVisible();
     await expect(page.getByText('100%').first()).toBeVisible();
-    await expect(page.getByRole('button', { name: `${targetMaterial.materialName} 사진 보기` }).first()).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: `${targetMaterial.materialName} 목록에서 사진 보기` }).first(),
+    ).toBeVisible();
   });
 
   test('ledger page renders list and filters', async ({ page }) => {

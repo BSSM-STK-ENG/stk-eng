@@ -30,20 +30,27 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, State
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center p-4">
-          <div className="max-w-xl w-full bg-white rounded shadow p-6 text-center">
-            <h2 className="text-lg font-semibold mb-2">오류가 발생했습니다.</h2>
-            <p className="text-sm text-slate-600 mb-4">
-              예상치 못한 문제가 발생했습니다. 새로고침하거나 관리자에게 문의하세요.
-            </p>
-            <div className="flex gap-2 justify-center">
-              <button type="button" onClick={this.reset} className="px-3 py-1 rounded bg-slate-100 hover:bg-slate-200">
+        <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+          <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-5 text-center shadow-sm">
+            <h2 className="mb-2 text-base font-semibold text-slate-900">오류가 발생했습니다.</h2>
+            <p className="mb-4 text-sm text-slate-600">화면 상태를 초기화하거나 새로고침해 주세요.</p>
+            {import.meta.env.DEV && this.state.error?.message && (
+              <p className="mb-4 rounded-md bg-slate-50 px-3 py-2 text-left text-xs text-slate-500">
+                {this.state.error.message}
+              </p>
+            )}
+            <div className="flex justify-center gap-2">
+              <button
+                type="button"
+                onClick={this.reset}
+                className="rounded-md border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+              >
                 닫기
               </button>
               <button
                 type="button"
                 onClick={() => window.location.reload()}
-                className="px-3 py-1 rounded bg-blue-600 text-white hover:bg-blue-700"
+                className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white hover:bg-slate-800"
               >
                 새로고침
               </button>

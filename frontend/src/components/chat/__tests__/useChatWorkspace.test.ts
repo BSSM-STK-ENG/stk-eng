@@ -104,7 +104,7 @@ describe('useChatWorkspace', () => {
     });
   });
 
-  it('starts every user on browser Gemma with chat enabled', async () => {
+  it('starts every user on the higher-quality OpenRouter free model with chat enabled', async () => {
     const { result } = renderHook(() => useChatWorkspace());
 
     await waitFor(() => {
@@ -112,12 +112,16 @@ describe('useChatWorkspace', () => {
     });
 
     expect(result.current.providers).toEqual(DEFAULT_PROVIDER_CATALOG);
-    expect(result.current.preferences).toEqual({ provider: 'gemma', model: 'gemma4', chatPanelEnabled: true });
-    expect(result.current.draft).toEqual({ provider: 'gemma', model: 'gemma4' });
+    expect(result.current.preferences).toEqual({
+      provider: 'openrouter',
+      model: 'openai/gpt-oss-20b:free',
+      chatPanelEnabled: true,
+    });
+    expect(result.current.draft).toEqual({ provider: 'openrouter', model: 'openai/gpt-oss-20b:free' });
     expect(result.current.credentials.gemma?.hasKey).toBe(true);
   });
 
-  it('runs messages in the browser when no backend provider key is configured', async () => {
+  it('does not silently fall back to browser Gemma when the selected backend provider has no key', async () => {
     const { result } = renderHook(() => useChatWorkspace());
 
     await waitFor(() => {
@@ -131,18 +135,81 @@ describe('useChatWorkspace', () => {
       await result.current.sendMessage();
     });
 
-    expect(inventoryContextMocks.buildInventoryChatContext).toHaveBeenCalledWith(
-      'Gemma로 답해줘',
+    expect(inventoryContextMocks.buildInventoryChatContext).not.toHaveBeenCalled();
+    expect(browserGemmaMocks.generateBrowserGemmaResponse).not.toHaveBeenCalled();
+    expect(result.current.messages.at(-1)?.content).toBe('OpenRouter API 키를 저장하면 이 모델로 답변할 수 있습니다.');
+    expect(result.current.messages.at(-1)?.status).toBe('error');
+  });
+
+  it('sends deterministic inventory questions to the backend even when the selected provider has no key', async () => {
+    apiMocks.sendChatMessage.mockResolvedValueOnce({
+      assistantMessage: {
+        id: 'direct-backend-assistant',
+        sessionId: '11111111-1111-4111-8111-111111111111',
+        role: 'assistant',
+        content: '이번달 마진은 ₩-3,328,250입니다.',
+        createdAt: '2026-03-22T10:00:00.000Z',
+      },
+      sessionId: '11111111-1111-4111-8111-111111111111',
+      messageId: 'direct-backend-assistant',
+      provider: 'openrouter',
+      model: 'openai/gpt-oss-20b:free',
+    });
+    const { result } = renderHook(() => useChatWorkspace());
+
+    await waitFor(() => {
+      expect(result.current.requestState.bootstrapping).toBe(false);
+    });
+
+    act(() => {
+      result.current.setComposerValue('이번달 마진이 얼마야?');
+    });
+    await act(async () => {
+      await result.current.sendMessage();
+    });
+
+    expect(apiMocks.sendChatMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: '이번달 마진이 얼마야?',
+        provider: 'openrouter',
+      }),
       expect.any(AbortSignal),
     );
+    expect(browserGemmaMocks.generateBrowserGemmaResponse).not.toHaveBeenCalled();
+    expect(result.current.messages.at(-1)?.content).toBe('이번달 마진은 ₩-3,328,250입니다.');
+  });
+
+  it('runs messages in the browser when Gemma is selected explicitly', async () => {
+    apiMocks.getAiPreferences.mockResolvedValueOnce({
+      provider: 'gemma',
+      model: 'gemma4',
+      chatPanelEnabled: true,
+    });
+    const { result } = renderHook(() => useChatWorkspace());
+
+    await waitFor(() => {
+      expect(result.current.draft.provider).toBe('gemma');
+    });
+
+    act(() => {
+      result.current.setComposerValue('Gemma로 답해줘');
+    });
+    await act(async () => {
+      await result.current.sendMessage();
+    });
+
     expect(browserGemmaMocks.generateBrowserGemmaResponse).toHaveBeenCalledWith('Gemma로 답해줘', null);
     expect(result.current.messages.at(-1)?.content).toBe('브라우저 Gemma 응답');
   });
 
-  it('answers direct inventory DB evidence without waiting for Gemma', async () => {
+  it('passes DB-backed inventory context to browser Gemma instead of returning fixed answers', async () => {
+    apiMocks.getAiPreferences.mockResolvedValueOnce({
+      provider: 'gemma',
+      model: 'gemma4',
+      chatPanelEnabled: true,
+    });
     inventoryContextMocks.buildInventoryChatContext.mockResolvedValueOnce({
-      promptContext: '[DB_CONTEXT]\n직접답: 어제(2026-05-11) 들어온 재고는 0개입니다.\n[/DB_CONTEXT]',
-      directAnswer: '어제(2026-05-11) 들어온 재고는 0개입니다.',
+      promptContext: '[DB_CONTEXT]\n계산 결과: 어제(2026-05-11) 들어온 재고 0개\n[/DB_CONTEXT]',
       toolTrace: [
         {
           kind: 'inventory',
@@ -154,9 +221,7 @@ describe('useChatWorkspace', () => {
         },
       ],
     });
-    browserGemmaMocks.generateBrowserGemmaResponse.mockResolvedValueOnce(
-      'DB 기준 숫자를 알려주시면 확인해 드릴 수 있습니다.',
-    );
+    browserGemmaMocks.generateBrowserGemmaResponse.mockResolvedValueOnce('Gemma가 어제 입고 근거를 보고 답변했습니다.');
     const { result } = renderHook(() => useChatWorkspace());
 
     await waitFor(() => {
@@ -170,13 +235,86 @@ describe('useChatWorkspace', () => {
       await result.current.sendMessage();
     });
 
-    expect(browserGemmaMocks.generateBrowserGemmaResponse).not.toHaveBeenCalled();
+    expect(browserGemmaMocks.generateBrowserGemmaResponse).toHaveBeenCalledWith(
+      '어제 들어온 재고가 몇 개야?',
+      '[DB_CONTEXT]\n계산 결과: 어제(2026-05-11) 들어온 재고 0개\n[/DB_CONTEXT]',
+    );
     expect(apiMocks.sendChatMessage).not.toHaveBeenCalled();
-    expect(result.current.messages.at(-1)?.content).toBe('어제(2026-05-11) 들어온 재고는 0개입니다.');
+    expect(result.current.messages.at(-1)?.content).toBe('Gemma가 어제 입고 근거를 보고 답변했습니다.');
     expect(result.current.messages.at(-1)?.toolTrace?.[0]?.title).toBe('어제 입고 조회');
   });
 
-  it('summarizes DB context locally when inventory evidence has no direct one-line answer', async () => {
+  it('resolves low-stock follow-up questions before building local DB context', async () => {
+    apiMocks.getAiPreferences.mockResolvedValueOnce({
+      provider: 'gemma',
+      model: 'gemma4',
+      chatPanelEnabled: true,
+    });
+    inventoryContextMocks.buildInventoryChatContext
+      .mockResolvedValueOnce({
+        promptContext: '[DB_CONTEXT]\n안전재고 이하 품목 수: 2개\n[/DB_CONTEXT]',
+        toolTrace: [
+          {
+            kind: 'inventory',
+            title: '안전재고 조회',
+            summary: '안전재고 이하 2개 / 전체 10개',
+            sourceViews: ['GET /materials'],
+            rowCount: 10,
+            durationMs: 12,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        promptContext:
+          '[DB_CONTEXT]\n안전재고 이하 품목 수: 2개\n안전재고 이하 품목 예시:\n- MAT-001 Bolt: 현재 1개 / 안전 5개\n[/DB_CONTEXT]',
+        toolTrace: [
+          {
+            kind: 'inventory',
+            title: '안전재고 조회',
+            summary: '안전재고 이하 2개 / 전체 10개',
+            sourceViews: ['GET /materials'],
+            rowCount: 10,
+            durationMs: 12,
+          },
+        ],
+      });
+    browserGemmaMocks.generateBrowserGemmaResponse
+      .mockResolvedValueOnce('Gemma가 안전재고 요약을 답변했습니다.')
+      .mockResolvedValueOnce('Gemma가 MAT-001 Bolt를 포함해 답변했습니다.');
+    const { result } = renderHook(() => useChatWorkspace());
+
+    await waitFor(() => {
+      expect(result.current.requestState.bootstrapping).toBe(false);
+    });
+
+    act(() => {
+      result.current.setComposerValue('안전재고 이하인건 뭐가있어?');
+    });
+    await act(async () => {
+      await result.current.sendMessage();
+    });
+
+    act(() => {
+      result.current.setComposerValue('어떤 항목이?');
+    });
+    await act(async () => {
+      await result.current.sendMessage();
+    });
+
+    expect(inventoryContextMocks.buildInventoryChatContext).toHaveBeenLastCalledWith(
+      '어떤 항목이? 안전재고 이하 항목 목록',
+      expect.any(AbortSignal),
+    );
+    expect(browserGemmaMocks.generateBrowserGemmaResponse).toHaveBeenCalledTimes(2);
+    expect(result.current.messages.at(-1)?.content).toContain('MAT-001 Bolt');
+  });
+
+  it('passes DB context without a direct answer to Gemma instead of summarizing locally', async () => {
+    apiMocks.getAiPreferences.mockResolvedValueOnce({
+      provider: 'gemma',
+      model: 'gemma4',
+      chatPanelEnabled: true,
+    });
     inventoryContextMocks.buildInventoryChatContext.mockResolvedValueOnce({
       promptContext:
         '[DB_CONTEXT]\n안전재고 이하 품목 수: 2개\n전체 품목 수: 10개\n안전재고 이하 품목 예시:\n- MAT-001 Bolt: 현재 1개 / 안전 5개\n[/DB_CONTEXT]',
@@ -191,6 +329,7 @@ describe('useChatWorkspace', () => {
         },
       ],
     });
+    browserGemmaMocks.generateBrowserGemmaResponse.mockResolvedValueOnce('Gemma가 안전재고 근거로 답변했습니다.');
     const { result } = renderHook(() => useChatWorkspace());
 
     await waitFor(() => {
@@ -204,12 +343,14 @@ describe('useChatWorkspace', () => {
       await result.current.sendMessage();
     });
 
-    expect(result.current.messages.at(-1)?.content).toContain('안전재고 이하 품목 수: 2개');
-    expect(result.current.messages.at(-1)?.content).toContain('MAT-001 Bolt');
+    expect(browserGemmaMocks.generateBrowserGemmaResponse).toHaveBeenCalledWith(
+      '부족 재고 알려줘',
+      '[DB_CONTEXT]\n안전재고 이하 품목 수: 2개\n전체 품목 수: 10개\n안전재고 이하 품목 예시:\n- MAT-001 Bolt: 현재 1개 / 안전 5개\n[/DB_CONTEXT]',
+    );
+    expect(result.current.messages.at(-1)?.content).toBe('Gemma가 안전재고 근거로 답변했습니다.');
     expect(result.current.messages.at(-1)?.status).toBe('sent');
     expect(result.current.messages.at(-1)?.toolTrace?.[0]?.title).toBe('안전재고 조회');
     expect(result.current.requestState.error).toBeNull();
-    expect(browserGemmaMocks.generateBrowserGemmaResponse).not.toHaveBeenCalled();
   });
 
   it('uses backend AI when a real provider key is configured', async () => {
@@ -269,6 +410,11 @@ describe('useChatWorkspace', () => {
   });
 
   it('keeps the local runtime session until conversation reset', async () => {
+    apiMocks.getAiPreferences.mockResolvedValueOnce({
+      provider: 'gemma',
+      model: 'gemma4',
+      chatPanelEnabled: true,
+    });
     const { result } = renderHook(() => useChatWorkspace());
 
     await waitFor(() => {
